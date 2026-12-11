@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de escoamento em tubulações v1.1</title>
+<meta name="claude:search" content="Simulador interativo de escoamento de fluidos em tubulações para aulas de mecânica dos fluidos e operações unitárias. O usuário monta a linha com tubos, joelhos, válvulas, expansões, contrações, placa de orifício, Venturi, Pitot, bomba e turbina, e vê piezômetros, linhas de pressão estática e total, linhas de corrente, perfis de velocidade e perda de carga. Inclui medidor pontual, comparação entre fluido real e ideal, calculadora de Reynolds e diagrama de Moody. Lembra uma bancada didática de perda de carga.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bancada didática de laboratório — técnica, clara, sem enfeite
+   IDEA: a bancada de perda de carga: painel de piezômetros de vidro sobre a tubulação em corte
+   PICTURE: a linha montada pelo usuário, com o fluido, as tomadas de pressão e as linhas estática e total
+   COLOUR and TYPE: branco de bancada, azul-água, magenta para a energia, laranja só para alertas; Barlow
+   LAYOUT: bancada larga no topo, comandos ao lado (abaixo em telas estreitas), tabelas e calculadora embaixo */
+:root{--bg:#ffffff;--panel:#f3f6f7;--card:#ffffff;--ink:#14212a;--muted:#55646e;--line:#d8dfe3;--water:#1b72ba;--egl:#ad2866;--acc:#d4461c;--steel:#7b8893;--sel:#0d8587;--warn:#fff0ea;--ok:#e9f6f2;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1317;--panel:#121c21;--card:#0f181d;--ink:#e3ebef;--muted:#92a2ac;--line:#25343c;--water:#4ea6ea;--egl:#e66aa0;--acc:#ff7b52;--steel:#6c7984;--sel:#3cc3c3;--warn:#2b1812;--ok:#0f2621;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1317;--panel:#121c21;--card:#0f181d;--ink:#e3ebef;--muted:#92a2ac;--line:#25343c;--water:#4ea6ea;--egl:#e66aa0;--acc:#ff7b52;--steel:#6c7984;--sel:#3cc3c3;--warn:#2b1812;--ok:#0f2621;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+.num,.metrics b,td{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;justify-content:space-between;padding:18px max(2.5vw,14px) 12px;border-bottom:1px solid var(--line)}
+.top h1{font-size:clamp(26px,3.2vw,38px);text-wrap:balance}
+.top p{margin:4px 0 0;color:var(--muted)}
+.top .ver{font-size:13px;color:var(--muted);font-weight:500;margin-left:6px}
+.hdr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hdr label{font-size:14px;color:var(--muted)}
+select,input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:36px;font-size:15px}
+input[type=number]{width:86px;text-align:right}
+button{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 12px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--water)}
+button.pri{background:var(--water);border-color:var(--water);color:#fff}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+</style>
+<header class="top">
+  <div><h1>Escoamento em tubulações <span class="ver">v1.1</span></h1>
+  <p>Perda de carga distribuída e localizada, medidores de vazão, bombas e turbinas · Operações Unitárias I</p></div>
+  <div class="hdr">
+    <label for="preset">Montagem pronta</label>
+    <select id="preset"></select>
+    <button id="btnLoad" class="pri">Carregar</button>
+    <button id="btnReset" title="Volta à montagem e aos valores iniciais">Restaurar padrão</button>
+  </div>
+</header>
+
+<style>
+.sim{display:grid;grid-template-columns:minmax(0,1fr) 312px;grid-template-areas:"stage side";gap:0;align-items:start}
+.stage{grid-area:stage;padding:12px max(2vw,12px) 16px;border-right:1px solid var(--line)}
+.side{grid-area:side;background:var(--panel);padding:10px 14px 24px;position:sticky;top:0;max-height:100vh;overflow-y:auto}
+@media (max-width:1020px){.sim{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "side"}.side{position:static;max-height:none}.stage{border-right:0}}
+.metrics{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin:2px 0 8px}
+.metrics div{display:flex;flex-direction:column;line-height:1.15}
+.metrics span{font-size:13px;color:var(--muted)}
+.metrics b{font-size:21px;font-weight:600;font-family:"Barlow Semi Condensed",Barlow,sans-serif;white-space:nowrap}
+.metrics b small{font-size:14px;font-weight:500;color:var(--muted)}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:20px;margin-left:4px;vertical-align:3px;font-family:Barlow,sans-serif}
+.b-lam{background:#d9f0e6;color:#0c6b48}.b-tra{background:#fff0c9;color:#7a5600}.b-tur{background:#fde1d6;color:#9c3510}.b-ideal{background:#e2ecf7;color:#1d5a92}.b-rep{background:var(--panel);color:var(--muted)}
+:root[data-theme=dark] .b-lam,:root[data-theme=dark] .b-tra,:root[data-theme=dark] .b-tur,:root[data-theme=dark] .b-ideal{filter:brightness(.85) saturate(1.1)}
+.alerts{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.alert{background:var(--warn);border-left:3px solid var(--acc);padding:5px 10px;border-radius:0 6px 6px 0;font-size:14px}
+.alert.info{background:var(--ok);border-left-color:var(--sel)}
+.palette{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+.palette .pt{font-size:13px;color:var(--muted);width:100%}
+.pbtn{display:flex;align-items:center;gap:6px;padding:4px 9px 4px 5px;min-height:38px;font-size:14px;border-radius:8px;user-select:none}
+.pbtn svg{width:30px;height:22px;flex:none}
+.cwrap{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+#cv{display:block;touch-action:none}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:3}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);margin:6px 2px}
+.legend i{display:inline-block;width:22px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:5px}
+.chipsbar{display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px}
+.chipsbar>span{font-size:13px;color:var(--muted);padding-top:7px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px;min-height:38px;flex:1;border:1px dashed transparent;border-radius:8px;padding:2px}
+.chips.drop{border-color:var(--sel);background:var(--ok)}
+.chip{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:20px;padding:3px 4px 3px 10px;font-size:14px;background:var(--card);cursor:pointer;min-height:34px}
+.chip.sel{border-color:var(--sel);box-shadow:0 0 0 2px color-mix(in srgb,var(--sel) 30%,transparent)}
+.chip .x{border:0;background:none;min-height:26px;padding:0 6px;color:var(--muted);font-size:16px;line-height:1}
+.chip .x:hover{color:var(--acc)}
+.chip.ghost{opacity:.4}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:19px;margin-bottom:8px}
+.hint{font-size:13px;color:var(--muted);margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto auto;gap:2px 14px;font-size:14px;align-content:start}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kv .sep{grid-column:1/-1;border-top:1px solid var(--line);margin:3px 0}
+.probeGrid{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:12px;align-items:start}
+@media (max-width:460px){.probeGrid{grid-template-columns:1fr}}
+#profCv{width:170px;height:190px}
+.selhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.selhead h3{font-size:17px;flex:1 1 160px}
+.selhead button{min-height:32px;padding:3px 9px;font-size:14px}
+.selgrid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:14px}
+@media (max-width:560px){.selgrid{grid-template-columns:1fr}}
+#pumpCv{width:100%;height:190px;display:block;margin-top:6px}
+</style>
+<main class="sim">
+<section class="stage">
+  <div class="metrics" id="metrics"></div>
+  <div class="alerts" id="alerts"></div>
+  <div class="palette" id="palette"><div class="pt">Adicionar à tubulação: clique para inserir depois do item selecionado, ou arraste até a posição desejada no desenho ou na sequência.</div></div>
+  <div class="cwrap" id="cwrap"><canvas id="cv" aria-label="Desenho da tubulação com piezômetros e linhas de pressão"></canvas><div class="tip" id="tip"></div></div>
+  <div class="legend" id="legend"></div>
+  <div class="chipsbar"><span>Sequência</span><div class="chips" id="chips"></div></div>
+  <div class="duo">
+    <div class="card" id="selCard"><h2>Acessório selecionado</h2><div id="selBody"></div></div>
+    <div class="card"><h2>Medidor pontual</h2><p class="hint">Clique ou arraste dentro do tubo para escolher o ponto (posição ao longo da linha e altura no corte).</p>
+      <div class="probeGrid"><dl class="kv" id="probeBody"></dl><canvas id="profCv" aria-label="Perfil de velocidade no ponto medido"></canvas></div></div>
+  </div>
+</section>
+
+<style>
+.side h2{font-size:16px;margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--line)}
+.side h2:first-child{border-top:0;padding-top:2px;margin-top:4px}
+.ctl{margin:6px 0 8px}
+.ctl>label,.ctl>.lab{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted);margin-bottom:2px}
+.ctl .row{display:flex;gap:8px;align-items:center}
+.ctl .row input[type=range]{flex:1}
+.ctl .u{font-size:13px;color:var(--muted);width:38px}
+.ctl small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+input[type=range]{accent-color:var(--water);height:28px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:7px 4px;cursor:pointer;font-size:14px;background:var(--card);border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--water);color:#fff}
+.seg label:has(input:focus-visible){outline:2px solid var(--sel);outline-offset:-2px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:3px 0;min-height:30px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--water)}
+.fixrow label{font-size:13px;color:var(--muted)}.fixrow input[type=number]{width:0;flex:1}
+.side select{width:100%}
+.hide{display:none!important}
+</style>
+<aside class="side" id="side">
+  <h2>Escoamento</h2>
+  <div class="seg" role="radiogroup" aria-label="Condição de contorno">
+    <label><input type="radio" name="mode" value="Q" checked>Vazão imposta</label>
+    <label><input type="radio" name="mode" value="H">Reservatório</label>
+  </div>
+  <div id="grpQ">
+    <div class="ctl"><label for="qNum">Vazão Q <span id="qInfo"></span></label><div class="row"><input type="range" id="qRange" min="0" max="1000" step="1"><input type="number" id="qNum" step="any" min="0.001"><span class="u">L/s</span></div></div>
+    <div class="ctl"><label for="pinNum">Pressão na entrada (manométrica)</label><div class="row"><input type="range" id="pinRange" min="0" max="1000" step="1"><input type="number" id="pinNum" step="any"><span class="u">kPa</span></div></div>
+  </div>
+  <div id="grpH" class="hide">
+    <div class="ctl"><label for="hNum">Nível do reservatório acima do eixo</label><div class="row"><input type="range" id="hRange" min="0.2" max="80" step="0.1"><input type="number" id="hNum" step="any" min="0.05"><span class="u">m</span></div>
+      <small>Saída livre para a atmosfera no fim da linha; a vazão é calculada.</small></div>
+    <div class="ctl"><label for="entr">Entrada da tubulação</label><select id="entr"></select></div>
+  </div>
+
+  <h2>Fluido</h2>
+  <div class="ctl"><select id="fluid" aria-label="Fluido"></select></div>
+  <label class="chk"><input type="checkbox" id="ideal">Fluido ideal (μ = 0, sem perdas)</label>
+  <div class="ctl"><label for="rhoNum">Massa específica ρ</label><div class="row"><input type="range" id="rhoRange" min="0" max="1000" step="1"><input type="number" id="rhoNum" step="any" min="0.1"><span class="u">kg/m³</span></div></div>
+  <div class="ctl" id="muCtl"><label for="muNum">Viscosidade dinâmica μ</label><div class="row"><input type="range" id="muRange" min="0" max="1000" step="1"><input type="number" id="muNum" step="any" min="0.001"><span class="u">mPa·s</span></div><small id="nuInfo"></small></div>
+  <div class="ctl"><label for="pvNum">Pressão de vapor (absoluta)</label><div class="row"><input type="number" id="pvNum" step="any" min="0" style="width:100%"><span class="u">kPa</span></div><small>Vazio = sem verificação de cavitação (gases).</small></div>
+
+  <h2>Tubulação</h2>
+  <div class="ctl"><label for="dNum">Diâmetro interno na entrada D</label><div class="row"><input type="range" id="dRange" min="10" max="250" step="1"><input type="number" id="dNum" step="any" min="2"><span class="u">mm</span></div></div>
+  <div class="ctl"><label for="mat">Material (rugosidade)</label><select id="mat"></select></div>
+  <div class="ctl"><label for="epsNum">Rugosidade absoluta ε</label><div class="row"><input type="number" id="epsNum" step="any" min="0" style="width:100%"><span class="u">mm</span></div></div>
+  <div class="ctl"><label for="fMode">Fator de atrito f</label><select id="fMode">
+    <option value="colebrook">Colebrook (64/Re no laminar)</option>
+    <option value="churchill">Churchill (todas as faixas)</option>
+    <option value="swamee">Swamee-Jain (64/Re no laminar)</option>
+    <option value="manual">Valor fixo escolhido</option></select></div>
+  <div class="ctl" id="fManCtl"><label for="fNum">f fixo (todos os trechos retos)</label><div class="row"><input type="range" id="fRange" min="0.005" max="0.12" step="0.0005"><input type="number" id="fNum" step="any" min="0"><span class="u"></span></div></div>
+
+  <h2>Visualização</h2>
+  <label class="chk"><input type="checkbox" id="vPart" checked>Partículas animadas</label>
+  <label class="chk"><input type="checkbox" id="vStream" checked>Linhas de corrente</label>
+  <label class="chk"><input type="checkbox" id="vProf" checked>Perfis de velocidade</label>
+  <label class="chk"><input type="checkbox" id="vPiezo" checked>Piezômetros nas tomadas</label>
+  <label class="chk"><input type="checkbox" id="vRead" checked>Leituras nos piezômetros</label>
+  <label class="chk"><input type="checkbox" id="vHGL" checked>Linha de pressão estática</label>
+  <label class="chk"><input type="checkbox" id="vEGL" checked>Linha de pressão total</label>
+  <label class="chk"><input type="checkbox" id="vDyn">Pressão dinâmica ½ρV²</label>
+  <label class="chk"><input type="checkbox" id="vCmp">Comparar com fluido ideal</label>
+  <label class="chk"><input type="checkbox" id="vZero">Eixo de pressão a partir de zero</label>
+  <label class="chk"><input type="checkbox" id="vFix">Fixar escala do eixo y</label>
+  <div class="ctl hide" id="fixCtl">
+    <div class="row fixrow"><label for="fixLo">mín</label><input type="number" id="fixLo" step="any"><label for="fixHi">máx</label><input type="number" id="fixHi" step="any"><span class="u" id="fixU">kPa</span></div>
+    <button id="fixNow" style="margin-top:6px;width:100%">Reajustar à faixa atual</button>
+    <small>A faixa fica parada enquanto você muda os parâmetros. O que passar dela é cortado; ▲ ou ▼ no piezômetro indica leitura fora da escala.</small></div>
+  <div class="ctl"><div class="lab">Unidade do painel</div>
+    <div class="seg" role="radiogroup" aria-label="Unidade"><label><input type="radio" name="units" value="kPa" checked>kPa</label><label><input type="radio" name="units" value="m">m de fluido</label></div></div>
+  <div class="ctl"><label for="speed">Velocidade da animação</label><div class="row"><input type="range" id="speed" min="0.1" max="3" step="0.05"><button id="pause" style="min-width:86px">Pausar</button></div></div>
+</aside>
+</main>
+
+<style>
+.lower{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px;padding:16px max(2vw,12px) 28px;border-top:1px solid var(--line);background:var(--panel)}
+.lower .full{grid-column:1/-1}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:13px;vertical-align:bottom}
+th:nth-child(2),td:nth-child(2){text-align:left;white-space:normal;min-width:140px}
+tr.sel td{background:color-mix(in srgb,var(--sel) 12%,transparent)}
+tfoot td{font-weight:600;border-top:2px solid var(--line)}
+.scroll{overflow-x:auto}
+.reIn{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px}
+.reIn label{font-size:13px;color:var(--muted);display:block}
+.reIn input{width:100%}
+.reOut{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-top:10px}
+@media (max-width:640px){.reOut{grid-template-columns:1fr}}
+.reBig{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-size:30px;font-weight:600;line-height:1.1}
+.eq{font-size:14px;color:var(--muted);margin:4px 0 8px;overflow-wrap:anywhere}
+#moody{width:100%;height:300px;display:block}
+.notes summary{cursor:pointer;font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-size:19px;font-weight:600}
+.notes ul{padding-left:20px;margin:8px 0}.notes li{margin:4px 0;max-width:95ch}
+.notes table{max-width:720px;margin:6px 0 10px}.notes td,.notes th{text-align:left}
+</style>
+<section class="lower">
+  <div class="card full"><h2>Perdas por trecho</h2><p class="hint">Pressões manométricas. Clique em uma linha para selecionar o item. K referido à velocidade indicada; nos tubos a coluna K mostra f·L/D.</p><div class="scroll"><table id="tbl"></table></div></div>
+  <div class="card full" id="reCard"><h2>Calculadora de Reynolds e diagrama de Moody</h2>
+    <label class="chk"><input type="checkbox" id="reFollow" checked>Acompanhar o 1º trecho do simulador</label>
+    <div class="reIn">
+      <div><label for="reRho">ρ (kg/m³)</label><input type="number" id="reRho" step="any"></div>
+      <div><label for="reMu">μ (mPa·s)</label><input type="number" id="reMu" step="any"></div>
+      <div><label for="reD">D (mm)</label><input type="number" id="reD" step="any"></div>
+      <div><label for="reV">V (m/s)</label><input type="number" id="reV" step="any"></div>
+      <div><label for="reEps">ε (mm)</label><input type="number" id="reEps" step="any"></div>
+    </div>
+    <div class="reOut"><div id="reRes"></div><canvas id="moody" aria-label="Diagrama de Moody com o ponto calculado"></canvas></div>
+  </div>
+  <details class="card full notes"><summary>Modelo, equações e hipóteses</summary>
+    <ul>
+      <li>Escoamento permanente e incompressível, tubulação horizontal (cota constante). Pressões manométricas; p<sub>atm</sub> = 101,325 kPa. O painel de piezômetros ajusta a escala aos valores para que pequenas perdas apareçam; marque “Eixo de pressão a partir de zero” para ver a escala completa, ou “Fixar escala do eixo y” para manter a mesma faixa enquanto muda os parâmetros (mínimo e máximo editáveis). No desenho os diâmetros estão em escala entre si; os comprimentos não.</li>
+      <li>Joelhos e curvas aparecem na tubulação retificada (comprimento desenvolvido): o pictograma abaixo do tubo mostra a curva, e o corte mostra a separação no lado interno.</li>
+      <li>Perda distribuída (Darcy-Weisbach): h<sub>L</sub> = f (L/D) V²/2g. Laminar: f = 64/Re. Turbulento: Colebrook, 1/√f = −2 log[(ε/D)/3,7 + 2,51/(Re√f)], ou Swamee-Jain, ou Churchill (uma equação para todas as faixas). Transição (2300 &lt; Re &lt; 4000): interpolação linear entre 64/2300 e o valor turbulento em Re = 4000.</li>
+      <li>Perdas localizadas: h<sub>L</sub> = K V²/2g, com K referido à velocidade no menor diâmetro. Em joelhos, tês e válvulas soma-se o termo laminar K₁/Re do método 2-K de Hooper (K₁ = 800 para joelho 90°, 500 para 45°, 200 a 500 para tês, 300 para gaveta e esfera, 1500 para globo e retenção), que só pesa em Re baixo, como nos óleos. Valores típicos de K (Çengel e Cimbala, Tabela 8-4): joelho 90° rosqueado 0,9; curva 90° flangeada 0,3; joelho 45° 0,4; gomo 90° 1,1; retorno 180° 1,5; tê direto 0,2; tê lateral 1,0; gaveta 0,2 (aberta), 0,3 (¼ fechada), 2,1 (½), 17 (¾); globo 10 (aberta, K ≈ 10/a²); retenção 2. Válvula esfera: 0,05 a 485 entre 0° e 70°. Expansões e contrações pelas expressões do Crane TP-410: expansão brusca (1 − β²)², contração brusca 0,5(1 − β²), difusor 2,6 sen(θ/2)(1 − β²)² até 45°, redução 0,8 sen(θ/2)(1 − β²) até 45°. Todo K pode ser substituído por um valor próprio (aí o termo laminar não é somado). Expansões e contrações usam as mesmas expressões em qualquer Re (aproximação em regime laminar).</li>
+      <li>Dentro de cada acessório: H(s) = H<sub>entrada</sub> − h<sub>L</sub>·φ(s) e p = ρg H − ½ρV<sub>núcleo</sub>². O núcleo do escoamento contrai até a veia contraída (área estimada pela abertura geométrica e por K) e a perda acontece na reexpansão do jato, proporcional à queda de energia cinética. Isso reproduz a queda de pressão na garganta e a recuperação parcial depois dela. A forma da curva dentro do acessório é qualitativa; os valores na entrada e na saída seguem as equações acima.</li>
+      <li>Placa de orifício: coeficiente de descarga de Reader-Harris/Gallagher (ISO 5167-2), tomadas a D e D/2; perda permanente pela expressão da ISO 5167. Venturi usinado: C = 0,995 (ISO 5167-4) para Re<sub>D</sub> ≥ 5×10⁴; abaixo disso, valores aproximados; perda permanente de 10 % do Δp. Q = C A<sub>d</sub> √(2Δp/ρ) / √(1 − β⁴).</li>
+      <li>Pitot: mede a pressão de estagnação p + ½ρu² no ponto da sonda; u depende da posição radial e do perfil.</li>
+      <li>Perfis de velocidade nos trechos retos (escoamento desenvolvido): laminar u/V = 2(1 − η²); turbulento lei de potência u = u<sub>máx</sub>(1 − η)<sup>1/n</sup>, n de 6 a 10 conforme Re; ideal uniforme.</li>
+      <li>Bomba: H = H₀[1 − (Q/Q<sub>máx</sub>)²], curva para água (sem correção de viscosidade). NPSH<sub>disp</sub> = (p<sub>abs</sub> − p<sub>v</sub>)/ρg + V²/2g na entrada da bomba. Turbina: H<sub>T</sub> = K<sub>T</sub> V²/2g, potência = ρgQH<sub>T</sub>η.</li>
+      <li>Fluido ideal: μ = 0, sem perdas, perfil uniforme, coeficientes de descarga iguais a 1; a linha de pressão total só muda em bombas e turbinas.</li>
+      <li>Cavitação: aviso quando p<sub>abs</sub> &lt; p<sub>v</sub>. Nesse trecho o modelo monofásico deixa de valer.</li>
+    </ul>
+  </details>
+</section>
+<script>
+// ================= MODELO FÍSICO =================
+const g = 9.80665, PATM = 101325;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const bump = (s, a, b, c, d) => sstep(a, b, s) * (1 - sstep(c, d, s));
+function tabLin(t, x) {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const a = t[i - 1], b = t[i]; return lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); }
+  return t[t.length - 1][1];
+}
+function tabLogY(t, x) {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const a = t[i - 1], b = t[i]; return Math.exp(lerp(Math.log(a[1]), Math.log(b[1]), (x - a[0]) / (b[0] - a[0]))); }
+  return t[t.length - 1][1];
+}
+
+// ---------- fator de atrito ----------
+function fSwamee(Re, rr) { return 0.25 / Math.pow(Math.log10(rr / 3.7 + 5.74 / Math.pow(Re, 0.9)), 2); }
+function fColebrook(Re, rr) {
+  let x = 1 / Math.sqrt(fSwamee(Re, rr)), it = 0;
+  for (; it < 60; it++) { const xn = -2 * Math.log10(rr / 3.7 + 2.51 * x / Re); if (Math.abs(xn - x) < 1e-12) { x = xn; break; } x = xn; }
+  return { f: 1 / (x * x), it: it + 1 };
+}
+function fHaaland(Re, rr) { const v = -1.8 * Math.log10(Math.pow(rr / 3.7, 1.11) + 6.9 / Re); return 1 / (v * v); }
+function fChurchill(Re, rr) {
+  const A = Math.pow(2.457 * Math.log(1 / (Math.pow(7 / Re, 0.9) + 0.27 * rr)), 16), B = Math.pow(37530 / Re, 16);
+  return 8 * Math.pow(Math.pow(8 / Re, 12) + 1 / Math.pow(A + B, 1.5), 1 / 12);
+}
+function frictionFactor(Re, rr, method, fman) {
+  if (method === 'manual') return fman;
+  if (!(Re > 0)) return 0;
+  if (method === 'churchill') return fChurchill(Re, rr);
+  const turb = R => method === 'swamee' ? fSwamee(R, rr) : fColebrook(R, rr).f;
+  if (Re < 2300) return 64 / Re;
+  if (Re < 4000) return lerp(64 / 2300, turb(4000), (Re - 2300) / 1700);
+  return turb(Re);
+}
+function regime(Re, ideal) {
+  if (ideal) return { k: 'ideal', nm: 'ideal (sem viscosidade)' };
+  if (!(Re > 0)) return { k: 'rep', nm: 'repouso' };
+  if (Re < 2300) return { k: 'lam', nm: 'laminar' };
+  if (Re < 4000) return { k: 'tra', nm: 'transição' };
+  return { k: 'tur', nm: 'turbulento' };
+}
+
+// ---------- perfil de velocidade ----------
+const N_TAB = [[3.6, 6.0], [4.36, 6.6], [5.04, 7.0], [6.04, 8.8], [6.51, 10]];
+function profOf(Re, ideal) {
+  if (ideal) return { t: 'flat' };
+  if (!(Re > 0) || Re < 2300) return { t: 'lam' };
+  const n = tabLin(N_TAB, Math.log10(Math.max(Re, 4000)));
+  if (Re < 4000) return { t: 'mix', w: (Re - 2300) / 1700, n };
+  return { t: 'turb', n };
+}
+// u/V (média na área = 1), eta = r/R
+function uRel(eta, P) {
+  eta = Math.min(1, Math.abs(eta));
+  if (P.t === 'flat') return 1;
+  const lam = 2 * (1 - eta * eta);
+  if (P.t === 'lam') return lam;
+  const n = P.n, k = (n + 1) * (2 * n + 1) / (2 * n * n), tu = k * Math.pow(1 - eta, 1 / n);
+  return P.t === 'turb' ? tu : lerp(lam, tu, P.w);
+}
+// posições das linhas de corrente (fração da vazão no plano do corte)
+const PSI = [0.1, 0.3, 0.5, 0.7, 0.9];
+const _etaCache = new Map();
+function etaLevels(P) {
+  const key = P.t + (P.n ? P.n.toFixed(2) : '') + (P.w != null ? P.w.toFixed(2) : '');
+  if (_etaCache.has(key)) return _etaCache.get(key);
+  const M = 400, cum = [0];
+  for (let i = 1; i <= M; i++) cum.push(cum[i - 1] + uRel((i - 0.5) / M, P));
+  const tot = cum[M], out = PSI.map(ps => {
+    const tg = ps * tot; let i = 1; while (i < M && cum[i] < tg) i++;
+    return ((i - 1) + (tg - cum[i - 1]) / (cum[i] - cum[i - 1])) / M;
+  });
+  _etaCache.set(key, out); return out;
+}
+
+// ---------- fluidos e materiais ----------
+const FLUIDS = [
+  { id: 'agua20', nm: 'Água 20 °C', rho: 998.2, mu: 1.002e-3, pv: 2339, col: '#2a86d4' },
+  { id: 'agua60', nm: 'Água 60 °C', rho: 983.2, mu: 0.467e-3, pv: 19946, col: '#3a90d6' },
+  { id: 'agua90', nm: 'Água 90 °C', rho: 965.3, mu: 0.315e-3, pv: 70183, col: '#4f9bd8' },
+  { id: 'etanol', nm: 'Etanol 20 °C', rho: 789, mu: 1.2e-3, pv: 5850, col: '#69b6d6' },
+  { id: 'oleo', nm: 'Óleo de motor 20 °C', rho: 888.1, mu: 0.8374, pv: 1, col: '#c9871e' },
+  { id: 'glic', nm: 'Glicerina 20 °C', rho: 1260, mu: 1.41, pv: 1, col: '#9fb9c4' },
+  { id: 'mel', nm: 'Mel (aprox.)', rho: 1420, mu: 8, pv: 1, col: '#d08417' },
+  { id: 'hg', nm: 'Mercúrio 20 °C', rho: 13546, mu: 1.55e-3, pv: 0.17, col: '#8c96a0' },
+  { id: 'ar', nm: 'Ar 20 °C (incompressível)', rho: 1.204, mu: 1.825e-5, pv: null, col: '#a9c6db' },
+];
+const MATERIALS = [
+  { id: 'liso', nm: 'Liso ideal', eps: 0 },
+  { id: 'plast', nm: 'Vidro / plástico (PVC)', eps: 0.0015e-3 },
+  { id: 'cobre', nm: 'Cobre / latão', eps: 0.0015e-3 },
+  { id: 'inox', nm: 'Aço inoxidável', eps: 0.002e-3 },
+  { id: 'aco', nm: 'Aço comercial', eps: 0.045e-3 },
+  { id: 'galv', nm: 'Ferro galvanizado', eps: 0.15e-3 },
+  { id: 'ff', nm: 'Ferro fundido', eps: 0.26e-3 },
+  { id: 'conc', nm: 'Concreto', eps: 1.0e-3 },
+  { id: 'rebit', nm: 'Aço rebitado', eps: 3.0e-3 },
+];
+
+// ---------- acessórios ----------
+const ELBOWS = {
+  '90std': { nm: 'Joelho 90° (raio curto, rosqueado)', sh: 'Joelho 90°', K: 0.9, K1: 800, ang: 90 },
+  '90flg': { nm: 'Curva 90° (raio longo, flangeada)', sh: 'Curva 90° longa', K: 0.3, K1: 800, ang: 90 },
+  '45': { nm: 'Joelho 45° (rosqueado)', sh: 'Joelho 45°', K: 0.4, K1: 500, ang: 45 },
+  '90mit': { nm: 'Joelho 90° em gomo (sem aletas)', sh: 'Gomo 90°', K: 1.1, K1: 1000, ang: 90 },
+  '180': { nm: 'Curva de retorno 180° (rosqueada)', sh: 'Retorno 180°', K: 1.5, K1: 1000, ang: 180 },
+};
+const TEES = {
+  run: { nm: 'Tê — passagem direta (flangeado)', sh: 'Tê direto', K: 0.2, K1: 200 },
+  branch: { nm: 'Tê — saída lateral (flangeado)', sh: 'Tê lateral', K: 1.0, K1: 500 },
+};
+const ENTRANCES = {
+  sharp: { nm: 'Borda viva', K: 0.5, Cc: 0.586 },
+  round: { nm: 'Bem arredondada', K: 0.04, Cc: 1 },
+  reent: { nm: 'Reentrante', K: 0.8, Cc: 0.53 },
+};
+const GATE_K = [[0.25, 17], [0.5, 2.1], [0.75, 0.3], [1, 0.2]];
+const BALL_K = [[0, 0.05], [10, 0.29], [20, 1.56], [30, 5.47], [40, 17.3], [50, 52.6], [60, 206], [70, 485]];
+const VENT_CD = [[3.0, 0.80], [3.7, 0.90], [4.0, 0.94], [4.4, 0.975], [4.7, 0.995], [9, 0.995]];
+const RHO_MANO = 13546; // mercúrio no manômetro em U
+
+function gateK(a) { a = clamp(a, 0.05, 1); return a >= 0.25 ? tabLogY(GATE_K, a) : 17 * Math.pow(0.25 / a, 2.6); }
+function sigK(K) { return 1 / (1 + Math.pow(K, 1.5) / (K + 1)); }
+function Ccw(sg) { return 0.62 + 0.38 * sg * sg * sg; }
+function segFrac(a) { const h = clamp(a, 0, 1) * 2; if (h >= 2) return 1; const th = 2 * Math.acos(1 - h); return (th - Math.sin(th)) / (2 * Math.PI); }
+function cdRHG(beta, ReD, D) { // ISO 5167-2, tomadas D e D/2
+  const A = Math.pow(19000 * beta / ReD, 0.8), L1 = 1, L2 = 0.47, M2 = 2 * L2 / (1 - beta), b4 = Math.pow(beta, 4);
+  let C = 0.5961 + 0.0261 * beta * beta - 0.216 * Math.pow(beta, 8) + 0.000521 * Math.pow(1e6 * beta / ReD, 0.7)
+    + (0.0188 + 0.0063 * A) * Math.pow(beta, 3.5) * Math.pow(1e6 / ReD, 0.3)
+    + (0.043 + 0.080 * Math.exp(-10 * L1) - 0.123 * Math.exp(-7 * L1)) * (1 - 0.11 * A) * b4 / (1 - b4)
+    - 0.031 * (M2 - 0.8 * Math.pow(M2, 1.1)) * Math.pow(beta, 1.3);
+  if (D < 0.07112) C += 0.011 * (0.75 - beta) * (2.8 - D / 0.0254);
+  return C;
+}
+
+const CAT = {
+  pipe: { nm: 'Tubo reto', w: 1, def: { L: 3 } },
+  elbow: { nm: 'Joelho / curva', w: 0.8, def: { kind: '90std' }, hasK: true },
+  tee: { nm: 'Tê', w: 0.8, def: { kind: 'run' }, hasK: true },
+  gate: { nm: 'Válvula gaveta', w: 0.95, def: { open: 100 }, hasK: true },
+  globe: { nm: 'Válvula globo', w: 1.0, def: { open: 100 }, hasK: true },
+  ball: { nm: 'Válvula esfera', w: 0.95, def: { ang: 0 }, hasK: true },
+  check: { nm: 'Válvula de retenção', w: 0.95, def: {}, hasK: true },
+  exp: { nm: 'Expansão brusca', w: 1.05, def: { r: 1.6 }, hasK: true },
+  con: { nm: 'Contração brusca', w: 1.05, def: { r: 0.625 }, hasK: true },
+  diff: { nm: 'Expansão gradual (difusor)', w: 1.15, def: { r: 1.6, th: 10 }, hasK: true },
+  noz: { nm: 'Redução gradual', w: 1.05, def: { r: 0.625, th: 30 }, hasK: true },
+  orifice: { nm: 'Placa de orifício', w: 1.1, def: { beta: 0.5 } },
+  venturi: { nm: 'Tubo de Venturi', w: 1.5, def: { beta: 0.5 } },
+  pitot: { nm: 'Tubo de Pitot', w: 0.95, def: { rr: 0 } },
+  pump: { nm: 'Bomba centrífuga', w: 1.15, def: { H0: 30, Qmax: 8, eta: 65, npshr: 3 } },
+  turb: { nm: 'Turbina', w: 1.15, def: { KT: 10, eta: 85 } },
+  entr: { nm: 'Entrada', w: 0.7, def: {} },
+};
+
+// altura relativa (0–1) do segmento circular com fração de área k
+function invSeg(k) { if (k >= 1) return 1; let lo = 0, hi = 1; for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (segFrac(m) < k) lo = m; else hi = m; } return (lo + hi) / 2; }
+function restrCore(R, sig, sMin, sA, sB, off) {
+  return s => {
+    const k = 1 - (1 - sig) * sstep(sA, sMin, s) * (1 - sstep(sMin + 0.02, sB, s));
+    if (off === 'b') { const rc = R * invSeg(k); return { rc, yc: -(R - rc), A: k * Math.PI * R * R }; }
+    const rc = R * Math.sqrt(k);
+    return { rc, yc: 0 };
+  };
+}
+
+// calcula um acessório: perdas, geometria e núcleo do escoamento
+function computeComp(c, x) {
+  const { Q, rho, mu, ideal } = x, D1 = x.D, A1 = Math.PI * D1 * D1 / 4, V1 = Q / A1;
+  const Re1 = mu > 0 ? rho * V1 * D1 / mu : Infinity, R1 = D1 / 2, hv1 = V1 * V1 / (2 * g);
+  const r = { c, type: c.type, Din: D1, Dout: D1, V1, Re1, K: 0, Kref: 'V₁', hL: 0, hLin: 0, Klam: 0, Hm: 0, svc: 0, lossMode: 'lin', ns: 64, brk: [],
+    R: () => R1, core: null, mf: null, eddies: [], taps: [], info: {}, prof: profOf(Re1, ideal) };
+  const Kc = K0 => (c.Kc != null && isFinite(c.Kc) && c.Kc >= 0) ? c.Kc : K0;
+  // separação e veia contraída só aparecem em Re alto; em Re baixo o núcleo ocupa a abertura
+  const wRe = ideal ? 1 : sstep(100, 2000, Re1);
+  const lamK = (K1, scale) => (ideal || c.Kc != null) ? 0 : (Re1 > 1 ? K1 * scale / Re1 : K1 * scale);
+  const restriction = (K, sg, sMin, sA, sB, sBi, off, eddies, K1, Kopen) => {
+    const Kl = lamK(K1, K / Kopen);
+    r.K = ideal ? 0 : K + Kl; r.hL = r.K * hv1; r.hLin = ideal ? 0 : Kl * hv1; r.Klam = Kl;
+    const sig = ideal ? sg : lerp(sg, Math.min(sigK(K), sg), wRe);
+    if (sig < 0.995) { r.core = restrCore(R1, sig, sMin, sA, ideal ? sBi : sB, off); r.svc = sMin; r.lossMode = 'reexp'; }
+    if (!ideal && sig < 0.93 && wRe > 0.3) r.eddies = eddies;
+    r.sig = sig; r.sg = sg;
+  };
+  switch (c.type) {
+    case 'pipe': {
+      const f = ideal ? 0 : frictionFactor(Re1, x.eps / D1, x.fMode, x.fMan);
+      r.f = f; r.fLD = f * c.L / D1; r.hL = r.fLD * hv1; r.ns = 12; r.L = c.L; r.K = r.fLD; break;
+    }
+    case 'elbow': case 'tee': {
+      const T = (c.type === 'elbow' ? ELBOWS : TEES)[c.kind] || ELBOWS['90std']; r.K0 = T.K; const K = Kc(T.K);
+      const side = c.type === 'elbow' || c.kind === 'branch', Kl = lamK(T.K1, 1);
+      r.K = ideal ? 0 : K + Kl; r.hL = r.K * hv1; r.hLin = ideal ? 0 : Kl * hv1; r.Klam = Kl;
+      if (!ideal && wRe > 0.02) {
+        const sig = lerp(1, side ? 1 / (1 + 0.8 * K) : sigK(K), wRe);
+        r.core = restrCore(R1, sig, 0.5, 0.28, 0.92, side ? 'b' : 'c'); r.svc = 0.5; r.lossMode = 'reexp'; r.sig = sig;
+        if (sig < 0.9 && wRe > 0.3) r.eddies = [{ s0: 0.4, s1: 0.9, side: side ? 'top' : 'both' }];
+      }
+      break;
+    }
+    case 'gate': {
+      const a = clamp(c.open / 100, 0.05, 1); r.K0 = gateK(a);
+      restriction(Kc(r.K0), segFrac(a), 0.48, 0.26, 0.93, 0.66, 'b', [{ s0: 0.5, s1: 0.9, side: 'top' }, { s0: 0.3, s1: 0.43, side: 'top' }], 300, 0.2);
+      r.open = a; break;
+    }
+    case 'globe': {
+      const a = clamp(c.open / 100, 0.05, 1); r.K0 = 10 / (a * a);
+      restriction(Kc(r.K0), 0.5 * a, 0.5, 0.28, 0.9, 0.66, 'c', [{ s0: 0.53, s1: 0.88, side: 'both' }], 1500, 10);
+      r.open = a; break;
+    }
+    case 'ball': {
+      const th = clamp(c.ang, 0, 75); r.K0 = tabLogY(BALL_K, th);
+      const sg = th <= 0 ? 1 : Math.pow(Math.max(0.03, 1 - th / 90), 1.6);
+      restriction(Kc(r.K0), sg, 0.5, 0.3, 0.9, 0.64, 'c', [{ s0: 0.54, s1: 0.88, side: 'both' }], 300, 0.05);
+      r.ang = th; break;
+    }
+    case 'check': {
+      r.K0 = 2; restriction(Kc(2), 0.72, 0.5, 0.28, 0.9, 0.66, 'b', [{ s0: 0.5, s1: 0.88, side: 'top' }], 1500, 2); break;
+    }
+    case 'entr': {
+      const E = ENTRANCES[c.kind] || ENTRANCES.sharp; r.K0 = E.K; r.K = ideal ? 0 : E.K; r.hL = r.K * hv1;
+      if (!ideal && E.Cc < 0.99) {
+        const Cc = E.Cc;
+        r.core = s => ({ rc: R1 * Math.sqrt(1 - (1 - Cc) * sstep(0, 0.3, s) * (1 - sstep(0.32, 0.9, s))), yc: 0 });
+        r.svc = 0.3; r.lossMode = 'reexp'; r.eddies = [{ s0: 0.06, s1: 0.8, side: 'both' }];
+      }
+      r.ns = 40; break;
+    }
+    case 'exp': {
+      const rr = Math.max(1.01, c.r), D2 = D1 * rr, R2 = D2 / 2, b2 = 1 / (rr * rr);
+      r.K0 = (1 - b2) * (1 - b2); r.K = ideal ? 0 : Kc(r.K0); r.hL = r.K * hv1; r.Dout = D2; r.brk = [0.22];
+      r.R = s => s < 0.22 ? R1 : R2;
+      const e = ideal ? 0.36 : 0.9;
+      r.core = s => ({ rc: s < 0.22 ? R1 : R1 + (R2 - R1) * sstep(0.22, e, s), yc: 0 });
+      r.svc = 0.22; r.lossMode = 'reexp';
+      if (!ideal) r.eddies = [{ s0: 0.24, s1: 0.84, side: 'both' }];
+      break;
+    }
+    case 'con': {
+      const rr = clamp(c.r, 0.2, 0.99), D2 = D1 * rr, R2 = D2 / 2, b2 = rr * rr, V2 = Q / (Math.PI * D2 * D2 / 4);
+      r.K0 = 0.5 * (1 - b2); const K = Kc(r.K0); r.K = ideal ? 0 : K; r.Kref = 'V₂'; r.hL = r.K * V2 * V2 / (2 * g);
+      r.Dout = D2; r.brk = [0.35]; r.R = s => s < 0.35 ? R1 : R2;
+      const Cc = ideal ? 1 : 1 / (1 + Math.sqrt(Math.max(K, 1e-9))), Rvc = R2 * Math.sqrt(Cc);
+      r.core = s => {
+        if (s < 0.35) return { rc: lerp(R1, R2, sstep(0.18, 0.35, s)), yc: 0 };
+        if (ideal) return { rc: R2, yc: 0 };
+        return { rc: s < 0.45 ? lerp(R2, Rvc, sstep(0.35, 0.45, s)) : lerp(Rvc, R2, sstep(0.45, 0.84, s)), yc: 0 };
+      };
+      r.svc = 0.45; r.lossMode = 'reexp'; r.Cc = Cc;
+      if (!ideal) r.eddies = [{ s0: 0.25, s1: 0.345, side: 'both' }, { s0: 0.37, s1: 0.78, side: 'both' }];
+      break;
+    }
+    case 'diff': {
+      const rr = Math.max(1.01, c.r), D2 = D1 * rr, R2 = D2 / 2, b2 = 1 / (rr * rr), th = clamp(c.th, 2, 180);
+      r.K0 = (th <= 45 ? 2.6 * Math.sin(th / 2 * Math.PI / 180) : 1) * (1 - b2) * (1 - b2);
+      r.K = ideal ? 0 : Kc(r.K0); r.hL = r.K * hv1; r.Dout = D2;
+      r.R = s => s < 0.08 ? R1 : s > 0.92 ? R2 : lerp(R1, R2, (s - 0.08) / 0.84);
+      const sep = ideal ? 0 : 0.6 * sstep(12, 40, th);
+      r.core = s => { const Rw = r.R(s); return { rc: Rw - (Rw - R1) * sep * (1 - sstep(0.72, 1, s)), yc: 0 }; };
+      r.svc = 0.08; r.lossMode = 'reexp';
+      if (sep > 0.05) r.eddies = [{ s0: 0.36, s1: 0.95, side: 'both' }];
+      r.th = th; break;
+    }
+    case 'noz': {
+      const rr = clamp(c.r, 0.2, 0.99), D2 = D1 * rr, R2 = D2 / 2, b2 = rr * rr, th = clamp(c.th, 5, 180), V2 = Q / (Math.PI * D2 * D2 / 4);
+      const sn = Math.sin(th / 2 * Math.PI / 180);
+      r.K0 = (th <= 45 ? 0.8 * sn : 0.5 * Math.sqrt(sn)) * (1 - b2);
+      r.K = ideal ? 0 : Kc(r.K0); r.Kref = 'V₂'; r.hL = r.K * V2 * V2 / (2 * g); r.Dout = D2;
+      r.R = s => s < 0.15 ? R1 : s > 0.75 ? R2 : lerp(R1, R2, (s - 0.15) / 0.6);
+      r.th = th; break;
+    }
+    case 'orifice': {
+      const b = clamp(c.beta, 0.1, 0.8), b4 = Math.pow(b, 4), Ao = b * b * A1, rh = b * R1;
+      let Cd = 1, valid = true, why = [];
+      if (!ideal) {
+        Cd = clamp(cdRHG(b, Re1, D1), 0.5, 0.95);
+        const ReMin = b <= 0.56 ? 5000 : 16000 * b * b;
+        if (Re1 < ReMin) { valid = false; why.push('Re_D abaixo de ' + Math.round(ReMin)); }
+        if (D1 < 0.05) { valid = false; why.push('D < 50 mm'); }
+        if (b < 0.1 || b > 0.75) { valid = false; why.push('β fora de 0,10–0,75'); }
+      }
+      const X = Cd * Ao / Math.sqrt(1 - b4), Avc = X / Math.sqrt(1 + X * X / (A1 * A1)), rvc = Math.sqrt(Avc / Math.PI);
+      const dp = (1 - b4) * 0.5 * rho * Math.pow(Q / (Cd * Ao), 2);
+      let ratio = 0;
+      if (!ideal) { const s4 = Math.sqrt(1 - b4 * (1 - Cd * Cd)); ratio = (s4 - Cd * b * b) / (s4 + Cd * b * b); }
+      r.hL = ratio * dp / (rho * g); r.K = hv1 > 0 ? r.hL / hv1 : 0; r.K0 = r.K;
+      const svc = ideal ? 0.35 : 0.45;
+      r.core = s => {
+        if (s < 0.35) return { rc: lerp(R1, rh, sstep(0.2, 0.35, s)), yc: 0 };
+        if (ideal) return { rc: lerp(rh, R1, sstep(0.35, 0.56, s)), yc: 0 };
+        return { rc: s < 0.45 ? lerp(rh, rvc, sstep(0.35, 0.45, s)) : lerp(rvc, R1, sstep(0.45, 0.92, s)), yc: 0 };
+      };
+      r.svc = svc; r.lossMode = 'reexp'; r.taps = [0.12, svc];
+      if (!ideal) r.eddies = [{ s0: 0.26, s1: 0.345, side: 'both' }, { s0: 0.37, s1: 0.86, side: 'both' }];
+      r.info = { beta: b, Cd, dp, perm: ratio, valid, why, Ao };
+      break;
+    }
+    case 'venturi': {
+      const b = clamp(c.beta, 0.2, 0.85), b4 = Math.pow(b, 4), Rt = b * R1, At = b * b * A1;
+      let Cd = 1, valid = true, why = [];
+      if (!ideal) {
+        Cd = tabLin(VENT_CD, Math.log10(Math.max(Re1, 1)));
+        if (Re1 < 5e4) { valid = false; why.push('Re_D < 5×10⁴ (C aproximado)'); }
+        if (b < 0.4 || b > 0.75) { valid = false; why.push('β fora de 0,40–0,75'); }
+      }
+      const X = Cd * At / Math.sqrt(1 - b4), Ae = X / Math.sqrt(1 + X * X / (A1 * A1)), kt = Math.sqrt(Ae / At);
+      const dp = (1 - b4) * 0.5 * rho * Math.pow(Q / (Cd * At), 2), xi = ideal ? 0 : 0.1;
+      r.hL = xi * dp / (rho * g); r.K = hv1 > 0 ? r.hL / hv1 : 0; r.K0 = r.K;
+      r.R = s => s < 0.1 ? R1 : s < 0.32 ? lerp(R1, Rt, (s - 0.1) / 0.22) : s < 0.42 ? Rt : s < 0.95 ? lerp(Rt, R1, (s - 0.42) / 0.53) : R1;
+      r.core = s => ({ rc: r.R(s) * (1 - (1 - kt) * bump(s, 0.24, 0.32, 0.42, 0.5)), yc: 0 });
+      r.svc = 0.42; r.lossMode = 'reexp'; r.taps = [0.05, 0.37];
+      r.info = { beta: b, Cd, dp, perm: xi, valid, why, At };
+      break;
+    }
+    case 'pitot': { r.rr = clamp(c.rr, 0, 0.95); r.ns = 24; break; }
+    case 'pump': {
+      const Qm = Math.max(1e-6, c.Qmax / 1000), H = c.H0 * (1 - Math.pow(Q / Qm, 2));
+      r.Hm = H; r.mf = s => sstep(0.4, 0.6, s); r.ns = 30;
+      r.info = { H, Ph: rho * g * Q * H, Pe: rho * g * Q * H / (c.eta / 100), over: Q > Qm };
+      break;
+    }
+    case 'turb': {
+      const HT = c.KT * hv1; r.Hm = -HT; r.mf = s => sstep(0.4, 0.6, s); r.ns = 30;
+      r.info = { HT, Pf: rho * g * Q * HT, Pe: rho * g * Q * HT * c.eta / 100 };
+      break;
+    }
+  }
+  return r;
+}
+
+// amostra p, V e energia ao longo do acessório
+function sampleComp(r, x, Hin) {
+  const { Q, rho } = x, n = r.ns, ss = [];
+  for (let i = 0; i <= n; i++) ss.push(i / n);
+  for (const b of r.brk) ss.push(b - 1e-4, b + 1e-4);
+  if (r.svc > 0) ss.push(r.svc);
+  ss.sort((a, b) => a - b);
+  const pts = ss.map(s => { const R = r.R(s), co = r.core ? r.core(s) : { rc: R, yc: 0 }; const V = Q / (co.A || Math.PI * co.rc * co.rc); return { s, R, yc: co.yc, rc: co.rc, V }; });
+  if (r.lossMode === 'reexp') {
+    let iv = pts.findIndex(p => p.s >= r.svc); if (iv < 0) iv = 0;
+    const Vv = pts[iv].V, Ve = pts[pts.length - 1].V, den = Vv * Vv - Ve * Ve;
+    let mx = 0;
+    for (const p of pts) {
+      let lf = 0;
+      if (p.s >= r.svc) lf = den > 1e-9 * (Vv * Vv + 1e-12) ? (Vv * Vv - p.V * p.V) / den : (p.s - r.svc) / Math.max(1e-6, 1 - r.svc);
+      lf = clamp(lf, 0, 1); mx = Math.max(mx, lf); p.lf = mx;
+    }
+    pts[pts.length - 1].lf = 1;
+    if (r.hLin > 0 && r.hL > 0) { const a = (r.hL - r.hLin) / r.hL; for (const p of pts) p.lf = a * p.lf + (1 - a) * p.s; }
+  } else for (const p of pts) p.lf = p.s;
+  for (const p of pts) {
+    const mf = r.mf ? r.mf(p.s) : 0;
+    p.E = Hin + r.Hm * mf - r.hL * p.lf;
+    p.p = rho * g * (p.E - p.V * p.V / (2 * g));
+    p.pt = rho * g * p.E;
+  }
+  r.pts = pts; r.Hin = Hin; r.Hout = Hin + r.Hm - r.hL;
+  r.pin = pts[0].p; r.pout = pts[pts.length - 1].p;
+  r.pmin = Math.min(...pts.map(p => p.p));
+  const pAt = s => { for (let i = 1; i < pts.length; i++) if (pts[i].s >= s) { const a = pts[i - 1], b = pts[i], t = (s - a.s) / Math.max(1e-9, b.s - a.s); return lerp(a.p, b.p, t); } return r.pout; };
+  r.pAt = pAt;
+  if (r.taps.length) { r.tapP = r.taps.map(pAt); r.info.dpMeas = r.tapP[0] - r.tapP[1]; }
+  return r;
+}
+
+// percorre a linha inteira para uma vazão Q
+function runLine(st, Q, ideal, opt = {}) {
+  const rho = st.rho, mu = ideal ? 0 : st.mu;
+  let D = st.D, Hin;
+  const V0 = Q / (Math.PI * D * D / 4);
+  Hin = st.mode === 'H' ? st.Htank : st.pin / (rho * g) + V0 * V0 / (2 * g);
+  const list = (st.mode === 'H' ? [{ type: 'entr', id: '_entr', kind: st.entr }] : []).concat(st.comps);
+  const out = [];
+  for (const c of list) {
+    const x = { Q, D, rho, mu, ideal, eps: st.eps, fMode: st.fMode, fMan: st.fMan };
+    const r = computeComp(c, x);
+    if (opt.noPump && c.id === opt.noPump) { r.Hm = 0; r.mf = null; }
+    sampleComp(r, x, Hin);
+    Hin = r.Hout; D = r.Dout; out.push(r);
+  }
+  const Vout = Q / (Math.PI * D * D / 4);
+  return { list: out, Hout: Hin, pout: rho * g * (Hin - Vout * Vout / (2 * g)), Vout, Dout: D, Q, ideal, V0 };
+}
+function solveLine(st, ideal, opt = {}) {
+  if (st.mode === 'Q') return runLine(st, st.Q, ideal, opt);
+  const F = q => runLine(st, q, ideal, opt).pout;
+  if (F(1e-12) <= 0) { const r = runLine(st, 0, ideal, opt); r.noflow = true; return r; }
+  let lo = 0, hi = 1e-4, it = 0;
+  while (F(hi) > 0 && it < 40) { lo = hi; hi *= 2; it++; }
+  for (let i = 0; i < 64; i++) { const m = 0.5 * (lo + hi); if (F(m) > 0) lo = m; else hi = m; }
+  return runLine(st, 0.5 * (lo + hi), ideal, opt);
+}
+</script>
+<script>
+{
+// ================= ESTADO, MONTAGENS, LAYOUT =================
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d'), cwrap = $('cwrap'), tip = $('tip');
+const SC = document.createElement('canvas'), sx = SC.getContext('2d');
+let uid = 1;
+const mk = (type, p = {}) => ({ id: uid++, type, ...JSON.parse(JSON.stringify(CAT[type].def)), ...p });
+const PRESETS = [
+  { id: 'bancada', nm: 'Bancada de perda de carga', mode: 'Q', Q: 2e-3, pin: 150e3, comps: () => [mk('pipe', { L: 3 }), mk('elbow'), mk('pipe', { L: 2 }), mk('gate'), mk('pipe', { L: 2 }), mk('exp'), mk('pipe', { L: 2 }), mk('con'), mk('pipe', { L: 2 })] },
+  { id: 'medidores', nm: 'Medidores de vazão: orifício, Venturi e Pitot', mode: 'Q', Q: 3e-3, pin: 120e3, comps: () => [mk('pipe', { L: 2 }), mk('orifice'), mk('pipe', { L: 3 }), mk('venturi'), mk('pipe', { L: 2 }), mk('pitot'), mk('pipe', { L: 2 })] },
+  { id: 'valvulas', nm: 'Válvulas e acessórios', mode: 'Q', Q: 2e-3, pin: 150e3, comps: () => [mk('pipe', { L: 2 }), mk('gate', { open: 50 }), mk('pipe', { L: 2 }), mk('globe'), mk('pipe', { L: 2 }), mk('ball', { ang: 30 }), mk('pipe', { L: 2 }), mk('elbow', { kind: '45' }), mk('pipe', { L: 2 }), mk('check'), mk('pipe', { L: 2 })] },
+  { id: 'secoes', nm: 'Expansões e contrações', mode: 'Q', Q: 2e-3, pin: 150e3, comps: () => [mk('pipe', { L: 2 }), mk('exp', { r: 2 }), mk('pipe', { L: 2 }), mk('con', { r: 0.5 }), mk('pipe', { L: 2 }), mk('diff', { r: 2, th: 10 }), mk('pipe', { L: 2 }), mk('noz', { r: 0.5, th: 30 }), mk('pipe', { L: 2 })] },
+  { id: 'reto', nm: 'Tubo reto: atrito e perfil de velocidade', mode: 'Q', Q: 1e-3, pin: 100e3, comps: () => [mk('pipe', { L: 10 })] },
+  { id: 'ideal', nm: 'Real × ideal: expansão e orifício', mode: 'Q', Q: 2e-3, pin: 150e3, cmp: true, comps: () => [mk('pipe', { L: 2 }), mk('exp', { r: 2 }), mk('pipe', { L: 2 }), mk('orifice', { beta: 0.5 }), mk('pipe', { L: 3 })] },
+  { id: 'bomba', nm: 'Reservatório com bomba e válvula', mode: 'H', Htank: 2, comps: () => [mk('pipe', { L: 3 }), mk('pump', { H0: 25, Qmax: 6 }), mk('pipe', { L: 10 }), mk('elbow'), mk('pipe', { L: 10 }), mk('gate', { open: 15 }), mk('pipe', { L: 3 })] },
+  { id: 'turbina', nm: 'Reservatório com turbina', mode: 'H', Htank: 25, comps: () => [mk('pipe', { L: 8 }), mk('turb', { KT: 15 }), mk('pipe', { L: 4 })] },
+  { id: 'cavit', nm: 'Cavitação no Venturi (água 90 °C)', mode: 'Q', Q: 4.5e-3, pin: 60e3, fluid: 'agua90', comps: () => [mk('pipe', { L: 2 }), mk('venturi', { beta: 0.4 }), mk('pipe', { L: 3 })] },
+];
+const BASE = { mode: 'Q', Q: 2e-3, pin: 150e3, Htank: 8, entr: 'sharp', fluid: 'agua20', rho: 998.2, mu: 1.002e-3, pv: 2339, ideal: false, D: 0.05, mat: 'aco', eps: 0.045e-3,
+  fMode: 'colebrook', fMan: 0.02, units: 'kPa', speed: 1, view: { part: true, stream: true, prof: true, piezo: true, read: true, hgl: true, egl: true, dyn: false, cmp: false, zero: false, fix: false }, yfix: null, comps: [] };
+let st, sel = null, probe = { u: 0.12, e: 0 }, paused = false;
+function applyPreset(id, keepFluid = true) {
+  const P = PRESETS.find(p => p.id === id) || PRESETS[0];
+  st.mode = P.mode; if (P.Q) st.Q = P.Q; if (P.pin != null) st.pin = P.pin; if (P.Htank) st.Htank = P.Htank;
+  st.D = P.D || 0.05; st.comps = P.comps(); st.view.cmp = !!P.cmp;
+  if (P.fluid || !keepFluid) setFluid(P.fluid || 'agua20');
+  sel = null; probe = { u: st.mode === 'H' ? 0.14 : 0.1, e: 0 };
+}
+function setFluid(id) {
+  const F = FLUIDS.find(f => f.id === id); if (!F) return;
+  st.fluid = id; st.rho = F.rho; st.mu = F.mu; st.pv = F.pv;
+}
+function fluidColor() { const F = FLUIDS.find(f => f.id === st.fluid); if (F) return F.col; const t = clamp((Math.log10(st.mu) + 3) / 3, 0, 1); return `hsl(${lerp(207, 36, t)},${lerp(62, 70, t)}%,${lerp(50, 47, t)}%)`; }
+const KEY = 'escoamento-tubulacoes-v1';
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ st, sel, probe })); } catch (e) { } }
+function load() {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (o && o.st && Array.isArray(o.st.comps)) {
+      st = { ...JSON.parse(JSON.stringify(BASE)), ...o.st, view: { ...BASE.view, ...(o.st.view || {}) } };
+      st.comps = st.comps.filter(c => CAT[c.type]).map(c => ({ ...CAT[c.type].def, ...c }));
+      uid = Math.max(0, ...st.comps.map(c => c.id || 0)) + 1;
+      st.comps.forEach(c => { if (!c.id) c.id = uid++; });
+      sel = o.sel; if (o.probe) probe = o.probe; return true;
+    }
+  } catch (e) { }
+  return false;
+}
+function reset() { st = JSON.parse(JSON.stringify(BASE)); applyPreset('bancada', false); }
+
+// ---------- utilidades ----------
+const nfCache = {};
+function fmt(x, sig = 3) {
+  if (x == null || !isFinite(x)) return '—';
+  if (x === 0 || Math.abs(x) < 1e-7) return '0';
+  const a = Math.abs(x); let d = a >= 10 ** sig ? 0 : Math.max(0, sig - 1 - Math.floor(Math.log10(a)));
+  d = Math.min(d, 7);
+  const k = d; const f = nfCache[k] || (nfCache[k] = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: k, maximumFractionDigits: k }));
+  return f.format(x);
+}
+const fmtI = x => isFinite(x) ? Math.round(x).toLocaleString('pt-BR') : '—';
+function fmtSci(x) { if (!isFinite(x)) return '—'; if (x === 0) return '0'; const e = Math.floor(Math.log10(Math.abs(x))); if (e >= -2 && e < 5) return fmt(x, 3); return fmt(x / 10 ** e, 3) + '×10' + String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]); }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function hexA(col, a) {
+  if (col.startsWith('#')) { const n = parseInt(col.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+  if (col.startsWith('hsl(')) return col.replace('hsl(', 'hsla(').replace(')', `,${a})`);
+  if (col.startsWith('rgb(')) return col.replace('rgb(', 'rgba(').replace(')', `,${a})`);
+  return col;
+}
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ['bg', 'panel', 'card', 'ink', 'muted', 'line', 'water', 'egl', 'acc', 'steel', 'sel']) C[k] = cs.getPropertyValue('--' + k).trim() || '#888';
+  C.dark = cs.colorScheme === 'dark' || (document.documentElement.dataset.theme === 'dark') || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+}
+const toU = p => st.units === 'kPa' ? p / 1000 : p / (st.rho * g);
+const uLab = () => st.units === 'kPa' ? 'kPa' : 'm';
+function compName(r) {
+  const c = r.c;
+  switch (r.type) {
+    case 'pipe': return 'Tubo reto';
+    case 'elbow': return (ELBOWS[c.kind] || ELBOWS['90std']).sh;
+    case 'tee': return (TEES[c.kind] || TEES.run).sh;
+    case 'gate': return 'Gaveta';
+    case 'globe': return 'Globo';
+    case 'ball': return 'Esfera';
+    case 'check': return 'Retenção';
+    case 'exp': return 'Expansão brusca';
+    case 'con': return 'Contração brusca';
+    case 'diff': return 'Difusor';
+    case 'noz': return 'Redução gradual';
+    case 'orifice': return 'Placa de orifício';
+    case 'venturi': return 'Venturi';
+    case 'pitot': return 'Pitot';
+    case 'pump': return 'Bomba';
+    case 'turb': return 'Turbina';
+    case 'entr': return 'Entrada (' + (ENTRANCES[c.kind] || ENTRANCES.sharp).nm.toLowerCase() + ')';
+  }
+  return r.type;
+}
+function compSub(r) {
+  const c = r.c;
+  switch (r.type) {
+    case 'pipe': return 'L ' + fmt(c.L, 2) + ' m';
+    case 'gate': case 'globe': return fmt(c.open, 3) + ' % aberta';
+    case 'ball': return c.ang + '° fechada';
+    case 'exp': case 'con': case 'diff': case 'noz': return 'D₂/D₁ ' + fmt(c.r, 2);
+    case 'orifice': case 'venturi': return 'β ' + fmt(c.beta, 2);
+    case 'pitot': return 'r/R ' + fmt(c.rr, 2);
+    case 'pump': return 'H ' + fmt(r.Hm, 3) + ' m';
+    case 'turb': return 'H ' + fmt(-r.Hm, 3) + ' m';
+  }
+  return 'K ' + fmt(r.K, 2);
+}
+
+// ---------- cálculo ----------
+let M = null, MI = null, dirty = true, layoutDirty = true;
+function recompute() {
+  M = solveLine(st, st.ideal);
+  MI = st.view.cmp && !st.ideal && st.comps.length ? solveLine(st, true) : null;
+  const P = (m) => { if (!m) return; let prev = null; for (const r of m.list) { r.etaL = etaLevels(r.prof); r.etaP = prev || r.etaL; prev = r.etaL; } };
+  P(M); P(MI);
+  // cavitação e pressão mínima
+  const pvA = st.pv;
+  M.cav = []; M.negAbs = [];
+  for (const r of M.list) {
+    r.cav = false;
+    for (const p of r.pts) {
+      const pa = p.p + PATM;
+      if (pvA != null && pa < pvA) r.cav = true;
+      if (pa < 0) r.negAbs = true;
+    }
+    if (r.cav) M.cav.push(r);
+    if (r.negAbs) M.negAbs.push(r);
+  }
+}
+
+// ---------- layout ----------
+const Lay = {};
+function weightOf(r) { return r.type === 'pipe' ? 0.8 + Math.min(r.c.L, 25) / 12 : CAT[r.type].w; }
+function doLayout() {
+  const ox0 = Lay.x0, ox1 = Lay.x1;
+  const wrapW = Math.max(320, cwrap.clientWidth || 900);
+  const list = M.list, ws = list.map(weightOf), sumw = ws.reduce((a, b) => a + b, 0) || 1;
+  const left = 58 + (st.mode === 'H' ? 86 : 44), right = st.mode === 'H' ? 70 : 56;
+  const W = Math.max(wrapW - 2, Math.ceil(left + right + sumw * 68));
+  let Rmax = 1e-9;
+  for (const r of list) for (const p of r.pts) Rmax = Math.max(Rmax, p.R);
+  if (!list.length) Rmax = st.D / 2;
+  const chartH = Math.round(clamp(wrapW * 0.24, 190, 290)), Rpx = Math.round(clamp(wrapW * 0.045, 32, 50));
+  Object.assign(Lay, { W, left, right, chartTop: 46, chartBot: 46 + chartH, Rpx });
+  Lay.pipeY = Lay.chartBot + 60 + Rpx; Lay.k = Rpx / Rmax;
+  Lay.instTop = Lay.pipeY + Rpx + 10; Lay.nameY = Lay.instTop + 88; Lay.H = Lay.nameY + 26;
+  const H = Lay.H;
+  Lay.x0 = left; Lay.x1 = W - right;
+  let x = left; const sc = (W - left - right) / sumw;
+  list.forEach((r, i) => { r.x0 = x; x += ws[i] * sc; r.x1 = x; });
+  if (MI) MI.list.forEach((r, i) => { const a = M.list[i]; if (a) { r.x0 = a.x0; r.x1 = a.x1; } });
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (const c of [cv, SC]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  Lay.dpr = dpr;
+  syncParts(ox0, ox1);
+}
+function niceTicks(a, b, n = 6) {
+  if (!(b - a > 1e-12)) { b = a + 1; }
+  const raw = (b - a) / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p, s = (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+  const lo = Math.floor(a / s) * s, hi = Math.ceil(b / s) * s, t = [];
+  for (let v = lo; v <= hi + s * 1e-6; v += s) t.push(Math.abs(v) < s * 1e-9 ? 0 : v);
+  return { lo, hi, s, t };
+}
+function chartScale() {
+  if (st.view.fix && st.yfix) {
+    if (st.yfix.u !== st.units) { const f = st.units === 'm' ? 1000 / (st.rho * g) : st.rho * g / 1000; st.yfix = { lo: +(st.yfix.lo * f).toPrecision(4), hi: +(st.yfix.hi * f).toPrecision(4), u: st.units }; }
+    const lo = st.yfix.lo, hi = st.yfix.hi > st.yfix.lo ? st.yfix.hi : st.yfix.lo + 1;
+    Lay.ylo = lo; Lay.yhi = hi; Lay.ticks = niceTicks(lo, hi, 6).t.filter(v => v >= lo - 1e-9 * Math.abs(hi - lo) && v <= hi + 1e-9 * Math.abs(hi - lo));
+    let out = false; const chk = v => { if (isFinite(v) && (v < lo || v > hi)) out = true; };
+    for (const r of M.list) for (const p of r.pts) { if (st.view.hgl) chk(toU(p.p)); if (st.view.egl) chk(toU(p.pt)); if (st.view.dyn) chk(toU(p.pt - p.p)); }
+    for (const r of M.list) if (r.type === 'pitot') { const pp = pitotRead(r); chk(toU(pp.ps + pp.dp)); }
+    Lay.outFix = out; return;
+  }
+  Lay.outFix = false;
+  let lo = 0, hi = 0;
+  const add = v => { if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
+  const sets = [M].concat(MI ? [MI] : []);
+  for (const m of sets) for (const r of m.list) for (const p of r.pts) { add(toU(p.p)); add(toU(p.pt)); }
+  for (const r of M.list) if (r.type === 'pitot') { const pp = pitotRead(r); add(toU(pp.ps + pp.dp)); }
+  if (st.pv != null) { const v = toU(st.pv - PATM); if (v > lo - 0.35 * (hi - lo + 1e-9)) add(v); }
+  if (!st.view.zero) {
+    // escala ajustada aos dados (zoom), sem forçar o zero
+    let a = Infinity, b = -Infinity; const add2 = v => { if (isFinite(v)) { a = Math.min(a, v); b = Math.max(b, v); } };
+    for (const m of sets) for (const r of m.list) for (const p of r.pts) { if (st.view.hgl || !st.view.egl) add2(toU(p.p)); if (st.view.egl) add2(toU(p.pt)); if (st.view.dyn) add2(toU(p.pt - p.p)); }
+    for (const r of M.list) if (r.type === 'pitot') { const pp = pitotRead(r); add2(toU(pp.ps + pp.dp)); }
+    if (st.mode === 'H') add2(toU(st.rho * g * st.Htank));
+    if (isFinite(a)) { lo = a; hi = b; }
+    const minSpan = Math.max(Math.abs(hi), Math.abs(lo)) * 0.01 + (st.units === 'kPa' ? 0.05 : 0.005);
+    if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+    const span = hi - lo; hi += span * 0.08; lo -= span * 0.06;
+  } else {
+    if (hi - lo < 1e-9) hi = lo + (st.units === 'kPa' ? 1 : 0.1);
+    const span = hi - lo; hi += span * 0.06; if (lo < 0) lo -= span * 0.04;
+  }
+  const T = niceTicks(lo, hi, 6);
+  Lay.ylo = T.lo; Lay.yhi = T.hi; Lay.ticks = T.t;
+}
+const yV = v => Lay.chartBot - (v - Lay.ylo) / (Lay.yhi - Lay.ylo) * (Lay.chartBot - Lay.chartTop);
+const xS = (r, s) => r.x0 + s * (r.x1 - r.x0);
+const yM = m => Lay.pipeY - m * Lay.k;
+function ptAt(r, s) {
+  const P = r.pts; let i = 1; while (i < P.length - 1 && P[i].s < s) i++;
+  const a = P[i - 1], b = P[i], t = clamp((s - a.s) / Math.max(1e-9, b.s - a.s), 0, 1);
+  return { R: lerp(a.R, b.R, t), yc: lerp(a.yc, b.yc, t), rc: lerp(a.rc, b.rc, t), V: lerp(a.V, b.V, t), p: lerp(a.p, b.p, t), pt: lerp(a.pt, b.pt, t) };
+}
+function locate(x, m = M) {
+  const list = m.list; if (!list.length) return null;
+  let lo = 0, hi = list.length - 1;
+  while (lo < hi) { const md = (lo + hi + 1) >> 1; if (list[md].x0 <= x) lo = md; else hi = md - 1; }
+  const r = list[lo]; return { r, i: lo, s: clamp((x - r.x0) / (r.x1 - r.x0), 0, 1) };
+}
+function etaAt(r, s, j) {
+  if (j === 0) return 0;
+  const a = Math.abs(j) - 1, e = s < 0.12 ? lerp(r.etaP[a], r.etaL[a], s / 0.12) : r.etaL[a];
+  return j > 0 ? e : -e;
+}
+function pitotRead(r) {
+  const s = 0.42, q = ptAt(r, s), u = q.V * uRel(r.c.rr, r.prof);
+  return { u, ps: q.p, dp: 0.5 * st.rho * u * u, V: q.V };
+}
+// ================= DESENHO ESTÁTICO =================
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function tickDec() { const s = Lay.ticks.length > 1 ? Math.abs(Lay.ticks[1] - Lay.ticks[0]) : 1; return Math.max(0, Math.min(4, -Math.floor(Math.log10(s) + 1e-9))); }
+function fmtTick(v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: tickDec(), maximumFractionDigits: tickDec() }); }
+
+function drawStatic() {
+  const c = sx; c.setTransform(Lay.dpr, 0, 0, Lay.dpr, 0, 0); c.clearRect(0, 0, Lay.W, Lay.H);
+  chartScale();
+  const fc = fluidColor();
+  drawBoard(c);
+  if (st.mode === 'H') drawTank(c, fc); else drawInlet(c, fc);
+  if (st.view.piezo) drawPiezo(c, fc);
+  drawLines(c);
+  for (const r of M.list) drawBodyBack(c, r);
+  for (const r of M.list) drawFluid(c, r, fc);
+  if (st.view.stream) drawStreamlines(c);
+  for (const r of M.list) drawWalls(c, r);
+  drawFlanges(c);
+  for (const r of M.list) drawOverlay(c, r, fc);
+  if (st.view.prof) drawProfiles(c);
+  drawOutlet(c, fc);
+  drawLabels(c, fc);
+  if (!st.comps.length) {
+    c.fillStyle = C.muted; c.font = '15px Barlow, sans-serif'; c.textAlign = 'center';
+    c.fillText('Linha vazia: adicione tubos e acessórios pela barra acima.', (Lay.x0 + Lay.x1) / 2, Lay.pipeY - Lay.Rpx - 20);
+  }
+}
+
+function drawBoard(c) {
+  c.save();
+  c.fillStyle = C.panel; rrect(c, Lay.left - 8, Lay.chartTop - 10, Lay.x1 - Lay.left + 16 + (st.mode === 'H' ? 0 : 0), Lay.chartBot - Lay.chartTop + 18, 8); c.fill();
+  c.font = '12px Barlow, sans-serif'; c.textBaseline = 'middle';
+  const ax = Lay.left - 6 - (st.mode === 'H' ? 80 : 36);
+  for (const v of Lay.ticks) {
+    const y = yV(v); if (y < Lay.chartTop - 6 || y > Lay.chartBot + 6) continue;
+    c.strokeStyle = v === 0 ? C.muted : C.line; c.lineWidth = v === 0 ? 1.3 : 1;
+    c.beginPath(); c.moveTo(ax, y); c.lineTo(Lay.x1 + 6, y); c.stroke();
+    c.fillStyle = C.muted; c.textAlign = 'right'; c.fillText(fmtTick(v), ax - 6, y);
+  }
+  c.save(); c.translate(13, (Lay.chartTop + Lay.chartBot) / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillStyle = C.muted;
+  c.fillText(st.units === 'kPa' ? 'Pressão manométrica (kPa)' : 'Carga de pressão p/ρg (m)', 0, 0); c.restore();
+  c.strokeStyle = C.line; c.beginPath(); c.moveTo(ax, Lay.chartTop - 6); c.lineTo(ax, Lay.chartBot + 4); c.stroke();
+  // zero
+  const y0 = yV(0); c.fillStyle = C.muted; c.textAlign = 'left'; c.font = '11px Barlow, sans-serif';
+  if (y0 > Lay.chartTop + 8 && y0 < Lay.chartBot + 2) c.fillText('p = 0 (atm)', Lay.left + 12, y0 - 8);
+  // pressão de vapor
+  if (st.pv != null) {
+    const v = toU(st.pv - PATM), y = yV(v);
+    if (y >= Lay.chartTop - 4 && y <= Lay.chartBot + 4) {
+      c.strokeStyle = C.acc; c.setLineDash([2, 3]); c.lineWidth = 1.4; c.beginPath(); c.moveTo(Lay.left - 4, y); c.lineTo(Lay.x1 + 6, y); c.stroke(); c.setLineDash([]);
+      c.fillStyle = C.acc; c.textAlign = 'left'; c.fillText('pressão de vapor', Lay.left + 12, y - 7);
+    }
+  }
+  // divisões dos acessórios
+  c.strokeStyle = hexA(C.steel, 0.25); c.setLineDash([2, 4]); c.lineWidth = 1;
+  for (const r of M.list) { c.beginPath(); c.moveTo(r.x0, Lay.chartTop - 6); c.lineTo(r.x0, Lay.chartBot + 4); c.stroke(); }
+  c.setLineDash([]); c.restore();
+}
+
+function drawTank(c, fc) {
+  const x0 = Lay.left - 82, x1 = Lay.left - 1, yb = Lay.pipeY + Lay.Rpx + 24, R0 = st.D / 2 * Lay.k;
+  const ys = clamp(yV(toU(st.rho * g * st.Htank)), Lay.chartTop - 4, Lay.pipeY - R0 - 4), ytop = Math.min(ys - 16, Lay.chartTop + 4);
+  c.save();
+  c.fillStyle = hexA(fc, C.dark ? 0.3 : 0.24); c.fillRect(x0, ys, x1 - x0, yb - ys);
+  c.strokeStyle = fc; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x0, ys); c.lineTo(x1, ys); c.stroke();
+  c.fillStyle = fc; c.beginPath(); c.moveTo(x0 + 16, ys - 2); c.lineTo(x0 + 10, ys - 10); c.lineTo(x0 + 22, ys - 10); c.closePath(); c.fill();
+  c.strokeStyle = C.steel; c.lineWidth = 4; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(x0, ytop); c.lineTo(x0, yb); c.lineTo(x1, yb); c.lineTo(x1, Lay.pipeY + R0 + 2); c.moveTo(x1, Lay.pipeY - R0 - 2); c.lineTo(x1, ytop); c.stroke();
+  c.fillStyle = C.ink; c.font = '600 12px Barlow, sans-serif'; c.textAlign = 'center';
+  c.fillText('H = ' + fmt(st.Htank, 3) + ' m', (x0 + x1) / 2, Math.min(yb - 10, ys + 16));
+  c.fillStyle = C.muted; c.font = '11px Barlow, sans-serif'; c.fillText('reservatório', (x0 + x1) / 2, yb + 14);
+  c.restore();
+}
+function drawInlet(c, fc) {
+  const x = Lay.left, y = Lay.pipeY;
+  c.save(); c.strokeStyle = fc; c.fillStyle = fc; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(x - 38, y); c.lineTo(x - 10, y); c.stroke();
+  c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x - 14, y - 6); c.lineTo(x - 14, y + 6); c.closePath(); c.fill();
+  c.fillStyle = C.muted; c.font = '12px Barlow, sans-serif'; c.textAlign = 'center'; c.fillText('Q', x - 26, y - 10);
+  c.restore();
+}
+
+function tapList() {
+  const T = [];
+  M.list.forEach((r, i) => {
+    if (st.mode === 'H' && i === 0) return;
+    const Rp = i > 0 ? M.list[i - 1].pts[M.list[i - 1].pts.length - 1].R : r.pts[0].R;
+    T.push({ x: r.x0, p: r.pin, R: Math.max(Rp, r.pts[0].R) });
+  });
+  const last = M.list[M.list.length - 1];
+  if (last) T.push({ x: last.x1, p: last.pout, R: last.pts[last.pts.length - 1].R });
+  return T;
+}
+function drawTube(c, x, yTap, level, liq) {
+  const w = 7, yT = Lay.chartTop - 4;
+  c.fillStyle = hexA(C.card, 0.65); c.strokeStyle = hexA(C.steel, 0.85); c.lineWidth = 1;
+  c.beginPath(); c.rect(x - w / 2, yT, w, yTap - yT); c.fill(); c.stroke();
+  const yl = clamp(yV(level), yT + 1, Math.min(yTap, Lay.chartBot));
+  c.fillStyle = liq; c.fillRect(x - w / 2 + 1.3, yl, w - 2.6, yTap - yl);
+  c.strokeStyle = liq; c.lineWidth = 2; c.beginPath(); c.moveTo(x - w / 2 - 2, yl); c.lineTo(x + w / 2 + 2, yl); c.stroke();
+  if (level > Lay.yhi || level < Lay.ylo) {
+    const up = level > Lay.yhi, ym = up ? Lay.chartTop + 7 : Lay.chartBot - 7;
+    c.fillStyle = C.acc; c.beginPath(); c.moveTo(x, ym + (up ? -5 : 5)); c.lineTo(x - 5, ym + (up ? 4 : -4)); c.lineTo(x + 5, ym + (up ? 4 : -4)); c.closePath(); c.fill();
+  }
+}
+function drawPiezo(c, fc) {
+  c.save();
+  const liq = hexA(fc, C.dark ? 0.75 : 0.62), T = tapList(), labels = [];
+  for (const t of T) { drawTube(c, t.x, yM(t.R) - 4, toU(t.p), liq); labels.push({ x: t.x, v: toU(t.p), col: C.water }); }
+  for (const r of M.list) if (r.type === 'pitot') {
+    const pr = pitotRead(r), Rw = r.Din / 2;
+    const xa = xS(r, 0.42), xb = xS(r, 0.6);
+    drawTube(c, xa, yM(Rw) - 4, toU(pr.ps + pr.dp), hexA(C.egl, 0.6));
+    drawTube(c, xb, yM(Rw) - 4, toU(r.pAt(0.6)), liq);
+    labels.push({ x: xa, v: toU(pr.ps + pr.dp), col: C.egl }, { x: xb, v: toU(r.pAt(0.6)), col: C.water });
+  }
+  if (st.view.read) {
+    labels.sort((a, b) => a.x - b.x);
+    c.font = '600 11px Barlow, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    let lastX = -1e9, row = 0;
+    for (const L of labels) {
+      const txt = fmt(L.v, 4), w = c.measureText(txt).width + 8;
+      row = (L.x - lastX < w + 4 && row === 0) ? 1 : 0; lastX = L.x;
+      const y = row ? Lay.chartTop - 32 : Lay.chartTop - 16;
+      c.fillStyle = C.card; rrect(c, L.x - w / 2, y - 7, w, 14, 4); c.fill();
+      c.strokeStyle = hexA(L.col, 0.55); c.lineWidth = 1; c.stroke();
+      c.fillStyle = L.col; c.fillText(txt, L.x, y + 0.5);
+    }
+  }
+  c.restore();
+}
+
+function linePath(c, m, f) {
+  c.beginPath(); let first = true;
+  for (const r of m.list) for (const p of r.pts) { const x = xS(r, p.s), y = yV(toU(f(p))); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); }
+}
+function drawLines(c) {
+  if (!M.list.length) return;
+  c.save(); c.lineJoin = 'round';
+  c.beginPath(); c.rect(Lay.left - 8, Lay.chartTop - 10, Lay.W - Lay.left + 8, Lay.chartBot - Lay.chartTop + 18); c.clip();
+  if (st.view.hgl && st.view.egl) {
+    c.beginPath(); let first = true;
+    for (const r of M.list) for (const p of r.pts) { const x = xS(r, p.s), y = yV(toU(p.pt)); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); }
+    for (let i = M.list.length - 1; i >= 0; i--) { const r = M.list[i]; for (let j = r.pts.length - 1; j >= 0; j--) { const p = r.pts[j]; c.lineTo(xS(r, p.s), yV(toU(p.p))); } }
+    c.closePath(); c.fillStyle = hexA(C.water, 0.07); c.fill();
+  }
+  if (MI) {
+    c.strokeStyle = C.muted; c.lineWidth = 1.4;
+    if (st.view.hgl) { c.setLineDash([3, 3]); linePath(c, MI, p => p.p); c.stroke(); }
+    if (st.view.egl) { c.setLineDash([9, 3, 2, 3]); linePath(c, MI, p => p.pt); c.stroke(); }
+    c.setLineDash([]);
+  }
+  if (st.view.dyn) { c.strokeStyle = C.sel; c.lineWidth = 1.6; linePath(c, M, p => p.pt - p.p); c.stroke(); }
+  if (st.view.egl) { c.strokeStyle = C.egl; c.lineWidth = 2.2; c.setLineDash([8, 4]); linePath(c, M, p => p.pt); c.stroke(); c.setLineDash([]); }
+  if (st.view.hgl) { c.strokeStyle = C.water; c.lineWidth = 2.4; linePath(c, M, p => p.p); c.stroke(); }
+  // cavitação sobre a linha estática
+  if (st.pv != null) {
+    c.strokeStyle = C.acc; c.lineWidth = 5; c.lineCap = 'round';
+    for (const r of M.list) if (r.cav) {
+      c.beginPath(); let on = false;
+      for (const p of r.pts) { const x = xS(r, p.s), y = yV(toU(p.p)); if (p.p + PATM < st.pv) { if (!on) { c.moveTo(x, y); on = true; } else c.lineTo(x, y); } else on = false; }
+      c.stroke();
+    }
+  }
+  // rótulos à direita
+  const last = M.list[M.list.length - 1], lp = last.pts[last.pts.length - 1];
+  c.font = '600 11px Barlow, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+  let yA = clamp(yV(toU(lp.pt)), Lay.chartTop, Lay.chartBot), yB = clamp(yV(toU(lp.p)), Lay.chartTop, Lay.chartBot); if (Math.abs(yA - yB) < 13) { const m = (yA + yB) / 2; yA = m - 7; yB = m + 7; }
+  if (st.view.egl) { c.fillStyle = C.egl; c.fillText('total', Lay.x1 + 6, yA); }
+  if (st.view.hgl) { c.fillStyle = C.water; c.fillText('estática', Lay.x1 + 6, yB); }
+  c.restore();
+}
+
+function steelL() { return C.dark ? '#2b373e' : '#e2e7ea'; }
+function drawBodyBack(c, r) {
+  const R1 = r.Din / 2 * Lay.k, yT = Lay.pipeY - R1, yB = Lay.pipeY + R1, w = r.x1 - r.x0;
+  c.save(); c.fillStyle = steelL(); c.strokeStyle = C.steel; c.lineWidth = 2;
+  switch (r.type) {
+    case 'gate': { const x = xS(r, 0.45); rrect(c, x - w * 0.16, yT - 8, w * 0.32, yB - yT + 16, 5); c.fill(); c.stroke(); break; }
+    case 'globe': c.beginPath(); c.ellipse(xS(r, 0.5), Lay.pipeY, w * 0.33, R1 * 1.55, 0, 0, 2 * Math.PI); c.fill(); c.stroke(); break;
+    case 'ball': c.beginPath(); c.arc(xS(r, 0.5), Lay.pipeY, R1 * 1.42, 0, 2 * Math.PI); c.fill(); c.stroke(); break;
+    case 'check': c.beginPath(); c.ellipse(xS(r, 0.5), yT, w * 0.3, R1 * 0.95, 0, Math.PI, 2 * Math.PI); c.closePath(); c.fill(); c.stroke(); break;
+    case 'elbow': case 'tee': rrect(c, xS(r, 0.12), yT - 5, w * 0.76, yB - yT + 10, 5); c.fill(); c.stroke(); break;
+  }
+  if (r.type === 'tee') {
+    const xa = xS(r, 0.33), xb = xS(r, 0.67);
+    c.beginPath(); c.rect(xa - 4, yT - 26, xb - xa + 8, 24); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+function drawFluid(c, r, fc) {
+  const P = r.pts;
+  c.beginPath(); P.forEach((p, i) => { const x = xS(r, p.s), y = yM(p.R); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  for (let i = P.length - 1; i >= 0; i--) c.lineTo(xS(r, P[i].s), yM(-P[i].R));
+  c.closePath(); c.fillStyle = hexA(fc, C.dark ? 0.15 : 0.12); c.fill();
+  c.beginPath(); P.forEach((p, i) => { const x = xS(r, p.s), y = yM(p.yc + p.rc); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  for (let i = P.length - 1; i >= 0; i--) c.lineTo(xS(r, P[i].s), yM(P[i].yc - P[i].rc));
+  c.closePath(); c.fillStyle = hexA(fc, C.dark ? 0.24 : 0.2); c.fill();
+  if (r.type === 'tee' && r.c.kind === 'branch') { c.fillStyle = hexA(fc, 0.2); c.fillRect(xS(r, 0.33), yM(r.Din / 2) - 24, xS(r, 0.67) - xS(r, 0.33), 24); }
+}
+function drawStreamlines(c) {
+  c.save(); c.lineWidth = 1; c.strokeStyle = hexA(C.ink, C.dark ? 0.3 : 0.24);
+  for (let j = -PSI.length; j <= PSI.length; j++) {
+    c.beginPath(); let first = true;
+    for (const r of M.list) for (const p of r.pts) { const y = yM(p.yc + etaAt(r, p.s, j) * p.rc), x = xS(r, p.s); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); }
+    c.stroke();
+  }
+  c.restore();
+}
+function drawWalls(c, r) {
+  const P = r.pts; c.save(); c.lineJoin = 'round'; c.lineCap = 'butt';
+  for (const sg of [1, -1]) {
+    c.beginPath(); P.forEach((p, i) => { const x = xS(r, p.s), y = yM(sg * p.R) - sg * 2.6; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.strokeStyle = C.steel; c.lineWidth = 5.2; c.stroke();
+  }
+  c.restore();
+}
+function drawFlanges(c) {
+  c.save(); c.fillStyle = C.steel; c.strokeStyle = hexA(C.ink, 0.35); c.lineWidth = 1;
+  M.list.forEach((r, i) => {
+    if (i === 0) return;
+    const pr = M.list[i - 1], R = Math.max(pr.pts[pr.pts.length - 1].R, r.pts[0].R) * Lay.k;
+    c.beginPath(); c.rect(r.x0 - 3, Lay.pipeY - R - 10, 6, 2 * R + 20); c.fill(); c.stroke();
+  });
+  c.restore();
+}
+function drawOverlay(c, r, fc) {
+  const R1 = r.Din / 2 * Lay.k, yT = Lay.pipeY - R1, yB = Lay.pipeY + R1, w = r.x1 - r.x0, dark = hexA(C.ink, 0.62);
+  c.save(); c.lineCap = 'round';
+  switch (r.type) {
+    case 'gate': {
+      const x = xS(r, 0.45), gw = Math.max(7, w * 0.07), a = r.open, gb = yB - a * (yB - yT);
+      c.fillStyle = steelL(); c.strokeStyle = C.steel; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x - gw * 1.8, yT - 7); c.lineTo(x + gw * 1.8, yT - 7); c.lineTo(x + gw * 1.2, yT - 30); c.lineTo(x - gw * 1.2, yT - 30); c.closePath(); c.fill(); c.stroke();
+      const ht = yT - 40 - a * 12;
+      c.strokeStyle = dark; c.lineWidth = 2; c.beginPath(); c.moveTo(x, yT - 30); c.lineTo(x, ht); c.stroke();
+      c.lineWidth = 3; c.beginPath(); c.ellipse(x, ht, 15, 4, 0, 0, 2 * Math.PI); c.stroke();
+      if (gb > yT + 0.5) { c.fillStyle = C.steel; c.fillRect(x - gw / 2, yT - 2, gw, gb - yT + 2); c.strokeStyle = dark; c.lineWidth = 1; c.strokeRect(x - gw / 2, yT - 2, gw, gb - yT + 2); }
+      break;
+    }
+    case 'globe': {
+      const x = xS(r, 0.5), rg = R1 * Math.sqrt(r.sg || 0.5);
+      c.fillStyle = C.steel; c.fillRect(x - 3, yT, 6, R1 - rg); c.fillRect(x - 3, Lay.pipeY + rg, 6, R1 - rg);
+      const lift = (r.open || 1) * Math.min(12, R1 * 0.5);
+      c.fillStyle = dark; c.fillRect(x - rg - 2, Lay.pipeY - rg - 5 - lift, 2 * rg + 4, 4);
+      c.strokeStyle = dark; c.lineWidth = 2; c.beginPath(); c.moveTo(x, Lay.pipeY - rg - 5 - lift); c.lineTo(x, Lay.pipeY - R1 * 1.55 - 18); c.stroke();
+      c.lineWidth = 3; c.beginPath(); c.ellipse(x, Lay.pipeY - R1 * 1.55 - 20, 15, 4, 0, 0, 2 * Math.PI); c.stroke();
+      break;
+    }
+    case 'ball': {
+      const x = xS(r, 0.5), rb = R1 * 1.08, th = (r.ang || 0) * Math.PI / 180;
+      c.save(); c.beginPath(); c.arc(x, Lay.pipeY, rb, 0, 2 * Math.PI); c.clip();
+      c.beginPath(); c.arc(x, Lay.pipeY, rb, 0, 2 * Math.PI);
+      c.save(); c.translate(x, Lay.pipeY); c.rotate(-th); c.rect(-rb * 1.4, -R1 * 0.92, rb * 2.8, R1 * 1.84); c.restore();
+      c.fillStyle = hexA(C.steel, 0.92); c.fill('evenodd'); c.restore();
+      c.strokeStyle = dark; c.lineWidth = 1.2; c.beginPath(); c.arc(x, Lay.pipeY, rb, 0, 2 * Math.PI); c.stroke();
+      const hy = Lay.pipeY - R1 * 1.42 - 4; c.lineWidth = 2; c.beginPath(); c.moveTo(x, Lay.pipeY - R1 * 1.42); c.lineTo(x, hy); c.stroke();
+      c.lineWidth = 5; c.beginPath(); c.moveTo(x, hy); c.lineTo(x + 30 * Math.cos(th), hy - 30 * Math.sin(th)); c.stroke();
+      break;
+    }
+    case 'check': {
+      const hx = xS(r, 0.38), hy = yT + 4, L = R1 * 1.35, ang = 58 * Math.PI / 180;
+      c.strokeStyle = dark; c.lineWidth = 4; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + L * Math.sin(ang), hy + L * Math.cos(ang)); c.stroke();
+      c.fillStyle = dark; c.beginPath(); c.arc(hx, hy, 3.5, 0, 2 * Math.PI); c.fill();
+      break;
+    }
+    case 'tee': {
+      const xa = xS(r, 0.33), xb = xS(r, 0.67);
+      c.strokeStyle = C.steel; c.lineWidth = 4; c.beginPath(); c.moveTo(xa, yT - 2); c.lineTo(xa, yT - 26); c.moveTo(xb, yT - 2); c.lineTo(xb, yT - 26); c.stroke();
+      if (r.c.kind === 'run') { c.fillStyle = C.steel; c.fillRect(xa - 5, yT - 30, xb - xa + 10, 6); }
+      else { c.strokeStyle = fc; c.lineWidth = 2; c.beginPath(); c.moveTo((xa + xb) / 2, yT - 4); c.lineTo((xa + xb) / 2, yT - 34); c.stroke(); c.fillStyle = fc; c.beginPath(); c.moveTo((xa + xb) / 2, yT - 40); c.lineTo((xa + xb) / 2 - 5, yT - 32); c.lineTo((xa + xb) / 2 + 5, yT - 32); c.closePath(); c.fill(); }
+      break;
+    }
+    case 'orifice': {
+      const x = xS(r, 0.35), rh = r.info.beta * R1;
+      c.fillStyle = C.steel; c.fillRect(x - 9, yT - 12, 6, yB - yT + 24); c.fillRect(x + 3, yT - 12, 6, yB - yT + 24);
+      c.fillStyle = dark; c.fillRect(x - 2, yT - 14, 4, R1 - rh + 14); c.fillRect(x - 2, Lay.pipeY + rh, 4, R1 - rh + 14);
+      for (const s of r.taps) { c.fillStyle = dark; c.beginPath(); c.arc(xS(r, s), yB + 4, 3, 0, 2 * Math.PI); c.fill(); }
+      drawMano(c, r, fc);
+      break;
+    }
+    case 'venturi': {
+      for (const s of r.taps) { const y = yM(-r.R(s)); c.fillStyle = dark; c.beginPath(); c.arc(xS(r, s), y + 4, 3, 0, 2 * Math.PI); c.fill(); }
+      drawMano(c, r, fc);
+      break;
+    }
+    case 'pitot': {
+      const y = yM(r.rr * r.Din / 2), xa = xS(r, 0.29), xb = xS(r, 0.42);
+      c.strokeStyle = dark; c.lineWidth = 4; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(xa, y); c.lineTo(xb, y); c.lineTo(xb, yT - 4); c.stroke();
+      c.fillStyle = C.egl; c.beginPath(); c.arc(xa, y, 2.4, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = dark; c.beginPath(); c.arc(xS(r, 0.6), yT - 3, 2.6, 0, 2 * Math.PI); c.fill();
+      break;
+    }
+    case 'entr': {
+      const k = r.c.kind; c.strokeStyle = C.steel; c.lineWidth = 4;
+      if (k === 'reent') { c.beginPath(); c.moveTo(r.x0 - 16, yT - 2.6); c.lineTo(r.x0, yT - 2.6); c.moveTo(r.x0 - 16, yB + 2.6); c.lineTo(r.x0, yB + 2.6); c.stroke(); }
+      if (k === 'round') { c.beginPath(); c.arc(r.x0 - 1, yT - 12, 10, 0.5 * Math.PI, 0, true); c.moveTo(r.x0 + 9, yB + 2); c.arc(r.x0 - 1, yB + 12, 10, 0, 1.5 * Math.PI, true); c.stroke(); }
+      break;
+    }
+  }
+  c.restore();
+}
+function manoInfo(r) { const dp = r.info.dpMeas || 0; const hHg = st.rho < RHO_MANO ? dp / ((RHO_MANO - st.rho) * g) : null; return { dp, hHg }; }
+function drawMano(c, r, fc) {
+  const xa = xS(r, r.taps[0]), xb = xS(r, r.taps[1]), ya = yM(-r.R(r.taps[0])) + 6, yb = yM(-r.R(r.taps[1])) + 6, yU = Lay.instTop + 62, wt = 6;
+  if (xb - xa < 12) return;
+  const mi = manoInfo(r);
+  let hmax = 1e-9; for (const q of M.list) if (q.taps && q.taps.length) { const m2 = manoInfo(q); hmax = Math.max(hmax, Math.abs(m2.hHg != null ? m2.hHg : m2.dp)); }
+  const hv = mi.hHg != null ? mi.hHg : mi.dp, d = clamp(Math.abs(hv) / hmax * 34, 1.5, 34) * Math.sign(hv || 1);
+  const yEq = yU - 18, yl = yEq + d / 2, yr = yEq - d / 2;
+  c.save();
+  c.fillStyle = hexA(fc, 0.45); c.fillRect(xa - wt / 2, ya, wt, yl - ya); c.fillRect(xb - wt / 2, yb, wt, yr - yb);
+  c.fillStyle = C.dark ? '#a9b2ba' : '#7d8790';
+  c.fillRect(xa - wt / 2, yl, wt, yU - yl); c.fillRect(xb - wt / 2, yr, wt, yU - yr); c.fillRect(xa - wt / 2, yU - wt / 2, xb - xa + wt, wt);
+  c.strokeStyle = hexA(C.steel, 0.9); c.lineWidth = 1;
+  c.beginPath(); c.moveTo(xa - wt / 2, ya); c.lineTo(xa - wt / 2, yU + wt / 2); c.lineTo(xb + wt / 2, yU + wt / 2); c.lineTo(xb + wt / 2, yb);
+  c.moveTo(xa + wt / 2, ya); c.lineTo(xa + wt / 2, yU - wt / 2); c.lineTo(xb - wt / 2, yU - wt / 2); c.lineTo(xb - wt / 2, yb); c.stroke();
+  c.fillStyle = C.ink; c.font = '11px Barlow, sans-serif'; c.textAlign = 'left';
+  const txt = mi.hHg != null ? 'Δh ' + fmt(mi.hHg * 1000, 3) + ' mm Hg' : 'Δp ' + fmt(mi.dp / 1000, 3) + ' kPa';
+  c.fillText(txt, xb + 7, yr - 2);
+  c.restore();
+}
+function drawProfiles(c) {
+  const pipes = M.list.filter(r => r.type === 'pipe'); if (!pipes.length) return;
+  let Uref = 1e-12; for (const r of pipes) { const q = ptAt(r, 0.5); Uref = Math.max(Uref, q.V * uRel(0, r.prof)); }
+  if (Uref < 1e-9) return;
+  c.save(); c.strokeStyle = C.sel; c.fillStyle = hexA(C.sel, 0.1); c.lineWidth = 1.3;
+  for (const r of pipes) {
+    const w = r.x1 - r.x0, xb = xS(r, 0.32), Lm = Math.min(0.5 * w, 70), q = ptAt(r, 0.5), R = q.R;
+    const ux = e => xb + q.V * uRel(e, r.prof) / Uref * Lm;
+    c.beginPath(); c.moveTo(xb, yM(R));
+    for (let i = 0; i <= 60; i++) { const e = 1 - 2 * i / 60; c.lineTo(ux(e), yM(e * R)); }
+    c.lineTo(xb, yM(-R)); c.closePath(); c.fill(); c.stroke();
+    for (let e = -0.9; e <= 0.91; e += 0.3) {
+      const x2 = ux(e), y = yM(e * R); c.beginPath(); c.moveTo(xb, y); c.lineTo(x2, y); c.stroke();
+      if (x2 - xb > 5) { c.beginPath(); c.moveTo(x2, y); c.lineTo(x2 - 5, y - 2.6); c.lineTo(x2 - 5, y + 2.6); c.closePath(); c.fillStyle = C.sel; c.fill(); c.fillStyle = hexA(C.sel, 0.1); }
+    }
+  }
+  c.restore();
+}
+function drawOutlet(c, fc) {
+  if (!M.list.length) return;
+  const xe = Lay.x1, Ro = M.Dout / 2 * Lay.k;
+  c.save();
+  if (st.mode === 'H') {
+    if (M.Q > 0) {
+      const b = Lay.H - 14 - Lay.pipeY, a = 52;
+      c.beginPath();
+      for (let i = 0; i <= 20; i++) { const t = i / 20; c.lineTo(xe + a * t, Lay.pipeY - Ro + b * t * t); }
+      for (let i = 20; i >= 0; i--) { const t = i / 20; c.lineTo(xe + a * t * 0.82, Lay.pipeY + Ro * (1 - 0.5 * t) + b * t * t); }
+      c.closePath(); c.fillStyle = hexA(fc, 0.35); c.fill();
+    }
+    c.fillStyle = C.muted; c.font = '11px Barlow, sans-serif'; c.textAlign = 'left'; c.fillText('saída livre', xe + 10, Lay.pipeY - Ro - 16); c.fillText('p = 0', xe + 10, Lay.pipeY - Ro - 4);
+  } else {
+    c.strokeStyle = fc; c.fillStyle = fc; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(xe + 6, Lay.pipeY); c.lineTo(xe + 32, Lay.pipeY); c.stroke();
+    c.beginPath(); c.moveTo(xe + 40, Lay.pipeY); c.lineTo(xe + 30, Lay.pipeY - 6); c.lineTo(xe + 30, Lay.pipeY + 6); c.closePath(); c.fill();
+    c.fillStyle = C.muted; c.font = '11px Barlow, sans-serif'; c.textAlign = 'center'; c.fillText('saída', xe + 24, Lay.pipeY - 12);
+  }
+  c.restore();
+}
+function drawPicto(c, r, x, y) {
+  c.save(); c.translate(x, y); c.scale(1.25, 1.25); c.translate(-x, -y); c.lineCap = 'butt';
+  const ang = r.type === 'elbow' ? (ELBOWS[r.c.kind] || ELBOWS['90std']).ang : 0;
+  const tube = (fn) => { c.strokeStyle = C.steel; c.lineWidth = 8; fn(); c.stroke(); c.strokeStyle = hexA(fluidColor(), 0.7); c.lineWidth = 3.5; fn(); c.stroke(); };
+  if (r.type === 'elbow') {
+    const k = r.c.kind, rb = k === '90flg' ? 12 : 6;
+    c.lineJoin = k === '90mit' ? 'miter' : 'round';
+    if (ang === 180) tube(() => { c.beginPath(); c.moveTo(x - 14, y - 9); c.lineTo(x + 2, y - 9); c.arc(x + 2, y, 9, -Math.PI / 2, Math.PI / 2); c.lineTo(x - 14, y + 9); });
+    else if (ang === 45) tube(() => { c.beginPath(); c.moveTo(x - 16, y + 7); c.lineTo(x - 4, y + 7); c.arcTo(x + 1, y + 7, x + 10, y - 2, 6); c.lineTo(x + 12, y - 4); });
+    else if (k === '90mit') tube(() => { c.beginPath(); c.moveTo(x - 16, y + 8); c.lineTo(x - 2, y + 8); c.lineTo(x + 6, y + 2); c.lineTo(x + 8, y - 14); });
+    else tube(() => { c.beginPath(); c.moveTo(x - 16, y + 8); c.lineTo(x + 6 - rb, y + 8); c.arcTo(x + 6, y + 8, x + 6, y + 8 - rb, rb); c.lineTo(x + 6, y - 14); });
+  } else if (r.type === 'tee') {
+    tube(() => { c.beginPath(); c.moveTo(x - 16, y + 6); c.lineTo(x + 16, y + 6); c.moveTo(x, y + 6); c.lineTo(x, y - 14); });
+  }
+  c.restore();
+}
+function drawLabels(c, fc) {
+  c.save(); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  for (const r of M.list) {
+    const xm = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
+    if (sel != null && r.c.id === sel) {
+      c.fillStyle = hexA(C.sel, 0.07); c.strokeStyle = C.sel; c.lineWidth = 1.6;
+      rrect(c, r.x0 + 3, Lay.chartBot + 12, w - 6, Lay.H - Lay.chartBot - 16, 7); c.fill(); c.stroke();
+    }
+    if (r.type === 'elbow' || r.type === 'tee') drawPicto(c, r, xm, Lay.nameY - 40);
+    let nm = compName(r); c.font = '600 13px Barlow, sans-serif';
+    if (c.measureText(nm).width > w - 6) nm = nm.split(' ')[0];
+    if (c.measureText(nm).width > w - 6) nm = nm.slice(0, Math.max(3, Math.floor((w - 6) / 7))) + '.';
+    c.fillStyle = C.ink; c.fillText(nm, xm, Lay.nameY);
+    let sb = compSub(r); c.font = '12px Barlow, sans-serif'; c.fillStyle = C.muted;
+    if (c.measureText(sb).width > w - 4) sb = sb.replace(' aberta', '').replace(' fechada', '');
+    c.fillText(sb, xm, Lay.nameY + 16);
+  }
+  c.restore();
+}
+// ================= CAMADA ANIMADA E INTERAÇÃO =================
+let parts = [], tNow = 0, hover = null, dragProbe = false, dropX = null;
+function initParts() {
+  parts = []; const Wd = Lay.x1 - Lay.x0, per = Math.max(8, Math.round(Wd / 34)), NL = PSI.length;
+  for (let j = -NL; j <= NL; j++) for (let i = 0; i < per; i++) parts.push({ j, x: Lay.x0 + (i + Math.random()) / per * Wd, ph: Math.random() * 6.283, w: 0.6 + Math.random() * 0.8 });
+}
+function syncParts(ox0, ox1) {
+  const Wd = Lay.x1 - Lay.x0, per = Math.max(8, Math.round(Wd / 34)), n = (2 * PSI.length + 1) * per;
+  if (parts.length !== n || !(ox1 > ox0)) { initParts(); return; }
+  for (const p of parts) p.x = Lay.x0 + (p.x - ox0) / (ox1 - ox0) * Wd;
+}
+function partState(p) {
+  const L = locate(p.x); if (!L) return null;
+  const r = L.r, q = ptAt(r, L.s), e = etaAt(r, L.s, p.j);
+  const u = q.V * uRel(e, r.prof);
+  return { r, q, e, u, y: yM(q.yc + e * q.rc), rcpx: q.rc * Lay.k };
+}
+function stepParts(dt) {
+  if (!M.list.length || !(M.Q > 0)) return;
+  const Vref = Math.max(1e-12, M.V0), base = 62 * st.speed;
+  for (const p of parts) {
+    const s = partState(p); if (!s) continue;
+    const v = Math.min(900, s.u / Vref * base);
+    p.x += v * dt;
+    if (p.x > Lay.x1) p.x = Lay.x0 + (p.x - Lay.x1) % 30;
+  }
+}
+function drawParts(c) {
+  if (!M.list.length) return;
+  const Vref = Math.max(1e-12, M.V0), base = 62 * st.speed, col = C.dark ? 'rgba(235,245,252,0.85)' : hexA(C.ink, 0.78);
+  c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineCap = 'round';
+  for (const p of parts) {
+    const s = partState(p); if (!s) continue;
+    let y = s.y;
+    if (!st.ideal && (s.r.prof.t === 'turb' || s.r.prof.t === 'mix')) {
+      const amp = (s.r.prof.t === 'mix' ? s.r.prof.w : 1) * Math.min(3.2, s.rcpx * 0.07) * Math.pow(1 - Math.abs(s.e), 0.25);
+      y += amp * (Math.sin(p.ph + tNow * (4 + 5 * p.w)) + 0.5 * Math.sin(p.ph * 2.3 + tNow * 9.7 * p.w));
+    }
+    const v = M.Q > 0 ? Math.min(900, s.u / Vref * base) : 0, len = clamp(v * 0.045, 0, 16);
+    if (len > 2) { c.lineWidth = 2; c.beginPath(); c.moveTo(p.x - len, y); c.lineTo(p.x, y); c.stroke(); }
+    else { c.beginPath(); c.arc(p.x, y, 1.6, 0, 6.283); c.fill(); }
+  }
+  c.restore();
+}
+function drawEddies(c) {
+  if (st.ideal || !(M.Q > 0)) return;
+  c.save();
+  for (const r of M.list) for (const z of r.eddies) {
+    const sides = z.side === 'both' ? ['top', 'bot'] : [z.side];
+    for (const sd of sides) {
+      let best = null;
+      for (let i = 0; i <= 24; i++) {
+        const s = lerp(z.s0, z.s1, i / 24), q = ptAt(r, s);
+        const gap = sd === 'top' ? q.R - (q.yc + q.rc) : (q.yc - q.rc) + q.R;
+        if (!best || gap > best.gap) best = { s, gap, q };
+      }
+      const gpx = best.gap * Lay.k; if (gpx < 4) continue;
+      const xa = xS(r, z.s0), xb = xS(r, z.s1), cxm = (xa + xb) / 2, rx = (xb - xa) / 2 * 0.88, ry = gpx / 2 * 0.72;
+      const cy = sd === 'top' ? yM(best.q.R - best.gap / 2) : yM(-best.q.R + best.gap / 2);
+      c.strokeStyle = hexA(C.acc, 0.35); c.lineWidth = 1; c.setLineDash([3, 3]);
+      c.beginPath(); c.ellipse(cxm, cy, rx, ry, 0, 0, 6.283); c.stroke(); c.setLineDash([]);
+      const dir = sd === 'top' ? -1 : 1, om = 2.2 * st.speed * Math.sqrt(Math.min(4, best.q.V / Math.max(1e-9, M.V0)));
+      c.fillStyle = hexA(C.acc, 0.85);
+      for (let k = 0; k < 4; k++) { const a = dir * tNow * om + k * Math.PI / 2; c.beginPath(); c.arc(cxm + rx * Math.cos(a), cy + ry * Math.sin(a), 1.9, 0, 6.283); c.fill(); }
+      // seta
+      const a0 = dir * tNow * om + Math.PI / 4, ax = cxm + rx * Math.cos(a0), ay = cy + ry * Math.sin(a0);
+      const tx = -rx * Math.sin(a0) * dir, ty = ry * Math.cos(a0) * dir, tl = Math.hypot(tx, ty) || 1;
+      c.strokeStyle = hexA(C.acc, 0.85); c.lineWidth = 1.4; c.beginPath(); c.moveTo(ax - tx / tl * 6, ay - ty / tl * 6); c.lineTo(ax, ay); c.stroke();
+    }
+  }
+  c.restore();
+}
+function drawBubbles(c) {
+  if (st.pv == null) return;
+  c.save(); c.strokeStyle = C.dark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.95)'; c.fillStyle = hexA(C.acc, 0.25); c.lineWidth = 1;
+  for (const r of M.list) if (r.cav) for (let i = 0; i < r.pts.length; i += 2) {
+    const p = r.pts[i]; if (p.p + PATM >= st.pv) continue;
+    for (let k = 0; k < 2; k++) {
+      const x = xS(r, p.s) + (Math.random() - 0.5) * 10, y = yM(p.yc + (Math.random() * 2 - 1) * p.rc * 0.9), rad = 1.5 + Math.random() * 2.5;
+      c.beginPath(); c.arc(x, y, rad, 0, 6.283); c.fill(); c.stroke();
+    }
+  }
+  c.restore();
+}
+function drawMachines(c) {
+  for (const r of M.list) {
+    if (r.type !== 'pump' && r.type !== 'turb') continue;
+    const x = xS(r, 0.5), R1 = r.Din / 2 * Lay.k, w = r.x1 - r.x0;
+    c.save();
+    if (r.type === 'pump') {
+      const Rc = clamp(R1 * 1.45, 22, 66), om = (M.Q > 0 ? 2.6 : 0) * st.speed * (paused ? 0 : 1);
+      c.fillStyle = steelL(); c.strokeStyle = C.steel; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(x - Rc * 0.55, Lay.pipeY + Rc * 0.8); c.lineTo(x - Rc * 0.8, Lay.pipeY + Rc + 8); c.lineTo(x + Rc * 0.8, Lay.pipeY + Rc + 8); c.lineTo(x + Rc * 0.55, Lay.pipeY + Rc * 0.8); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.arc(x, Lay.pipeY, Rc, 0, 6.283); c.fill(); c.stroke();
+      c.fillStyle = hexA(fluidColor(), 0.25); c.beginPath(); c.arc(x, Lay.pipeY, Rc * 0.82, 0, 6.283); c.fill();
+      c.strokeStyle = hexA(C.ink, 0.7); c.lineWidth = 2.2; const a0 = tNow * om;
+      for (let k = 0; k < 6; k++) {
+        const a = a0 + k * Math.PI / 3; c.beginPath();
+        for (let i = 0; i <= 8; i++) { const rr = lerp(Rc * 0.2, Rc * 0.74, i / 8), aa = a - 0.7 * i / 8; const px = x + rr * Math.cos(aa), py = Lay.pipeY + rr * Math.sin(aa); i ? c.lineTo(px, py) : c.moveTo(px, py); }
+        c.stroke();
+      }
+      c.fillStyle = hexA(C.ink, 0.7); c.beginPath(); c.arc(x, Lay.pipeY, Rc * 0.16, 0, 6.283); c.fill();
+    } else {
+      const om = (M.Q > 0 ? 3 : 0) * st.speed * (paused ? 0 : 1), a0 = tNow * om;
+      c.strokeStyle = C.steel; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, Lay.pipeY - R1 * 0.3); c.lineTo(x, Lay.pipeY - R1 - 26); c.stroke();
+      c.fillStyle = steelL(); c.strokeStyle = C.steel; rrect(c, x - 17, Lay.pipeY - R1 - 50, 34, 26, 5); c.fill(); c.stroke();
+      c.fillStyle = C.ink; c.font = '600 13px Barlow, sans-serif'; c.textAlign = 'center'; c.fillText('G', x, Lay.pipeY - R1 - 32);
+      c.fillStyle = hexA(C.ink, 0.55);
+      for (let k = 0; k < 3; k++) {
+        const a = a0 + k * 2 * Math.PI / 3, h = R1 * 0.86 * Math.sin(a), wb = 5 + 4 * Math.abs(Math.cos(a));
+        c.beginPath(); c.ellipse(x + 2 * Math.cos(a), Lay.pipeY - h / 2, wb, Math.abs(h / 2) + 0.5, 0, 0, 6.283); c.fill();
+      }
+      c.fillStyle = hexA(C.ink, 0.75); c.beginPath(); c.ellipse(x, Lay.pipeY, 9, R1 * 0.28, 0, 0, 6.283); c.fill();
+    }
+    c.restore();
+  }
+}
+function probePos() {
+  const x = Lay.x0 + clamp(probe.u, 0, 1) * (Lay.x1 - Lay.x0), L = locate(x); if (!L) return null;
+  const q = ptAt(L.r, L.s), y = yM(probe.e * q.R);
+  return { x, y, L, q };
+}
+function drawProbe(c) {
+  const P = probePos(); if (!P) return;
+  c.save(); c.strokeStyle = C.sel; c.lineWidth = 1.2; c.setLineDash([4, 3]);
+  c.beginPath(); c.moveTo(P.x, Lay.chartTop - 4); c.lineTo(P.x, P.y - 9); c.stroke(); c.setLineDash([]);
+  const pts = [[toU(P.q.p), C.water]]; if (st.view.egl) pts.push([toU(P.q.pt), C.egl]);
+  for (const [v, col] of pts) { if (yV(v) < Lay.chartTop - 3 || yV(v) > Lay.chartBot + 3) continue; c.fillStyle = col; c.beginPath(); c.arc(P.x, yV(v), 4, 0, 6.283); c.fill(); c.strokeStyle = C.card; c.lineWidth = 1.5; c.stroke(); }
+  c.strokeStyle = C.sel; c.lineWidth = 2; c.beginPath(); c.arc(P.x, P.y, 7, 0, 6.283); c.stroke();
+  c.beginPath(); c.moveTo(P.x - 12, P.y); c.lineTo(P.x - 4, P.y); c.moveTo(P.x + 4, P.y); c.lineTo(P.x + 12, P.y); c.moveTo(P.x, P.y - 12); c.lineTo(P.x, P.y - 4); c.moveTo(P.x, P.y + 4); c.lineTo(P.x, P.y + 12); c.stroke();
+  c.restore();
+}
+function drawDrop(c) {
+  if (dropX == null) return;
+  const idx = dropIndex(dropX), list = M.list, off = st.mode === 'H' ? 1 : 0;
+  const r = list[idx + off]; const x = r ? r.x0 : (list.length ? list[list.length - 1].x1 : Lay.x0);
+  c.save(); c.strokeStyle = C.sel; c.lineWidth = 3; c.beginPath(); c.moveTo(x, Lay.chartBot + 10); c.lineTo(x, Lay.H - 8); c.stroke(); c.restore();
+}
+function drawFrame() {
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); cx.drawImage(SC, 0, 0);
+  cx.setTransform(Lay.dpr, 0, 0, Lay.dpr, 0, 0);
+  drawEddies(cx);
+  if (st.view.part) drawParts(cx);
+  drawBubbles(cx);
+  drawMachines(cx);
+  drawProbe(cx);
+  drawDrop(cx);
+}
+
+// ---------- ponteiro ----------
+function evXY(e) { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+function inPipe(x, y) { const L = locate(x); if (!L || x < Lay.x0 || x > Lay.x1) return false; const q = ptAt(L.r, L.s); return Math.abs(y - Lay.pipeY) <= q.R * Lay.k + 3; }
+function setProbe(x, y) {
+  const L = locate(clamp(x, Lay.x0, Lay.x1)); if (!L) return;
+  const q = ptAt(L.r, L.s);
+  probe = { u: clamp((x - Lay.x0) / (Lay.x1 - Lay.x0), 0, 1), e: clamp((Lay.pipeY - y) / (q.R * Lay.k), -0.98, 0.98) };
+  updateProbe(); saveSoon();
+}
+cv.addEventListener('pointerdown', e => {
+  const { x, y } = evXY(e);
+  if (inPipe(x, y)) { dragProbe = true; cv.setPointerCapture(e.pointerId); setProbe(x, y); return; }
+  if (y > Lay.chartBot + 8 && x >= Lay.x0 && x <= Lay.x1) {
+    const L = locate(x); if (L && L.r.c.id != null && L.r.type !== 'entr') { select(L.r.c.id); }
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const { x, y } = evXY(e);
+  if (dragProbe) { setProbe(x, y); return; }
+  showTip(x, y);
+});
+cv.addEventListener('pointerup', () => { dragProbe = false; });
+cv.addEventListener('pointercancel', () => { dragProbe = false; });
+cv.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+function showTip(x, y) {
+  let html = null;
+  if (y >= Lay.chartTop - 40 && y <= Lay.chartBot + 6 && x >= Lay.x0 && x <= Lay.x1 && M.list.length) {
+    const L = locate(x), q = ptAt(L.r, L.s);
+    html = `<b>${esc(compName(L.r))}</b> · estática ${fmt(toU(q.p), 4)} · total ${fmt(toU(q.pt), 4)} ${uLab()}`;
+    cv.style.cursor = 'default';
+  } else if (inPipe(x, y)) { cv.style.cursor = 'crosshair'; html = 'Clique ou arraste para medir neste ponto'; }
+  else if (y > Lay.chartBot + 8 && x >= Lay.x0 && x <= Lay.x1 && M.list.length) {
+    const L = locate(x); cv.style.cursor = L.r.type === 'entr' ? 'default' : 'pointer';
+    html = L.r.type === 'entr' ? 'Entrada: tipo escolhido no painel ao lado' : `<b>${esc(compName(L.r))}</b> · clique para selecionar`;
+  } else cv.style.cursor = 'default';
+  if (!html) { tip.style.display = 'none'; return; }
+  tip.innerHTML = html; tip.style.display = 'block';
+  const sl = cwrap.scrollLeft, tw = tip.offsetWidth;
+  tip.style.left = clamp(x + 12, sl + 4, sl + cwrap.clientWidth - tw - 4) + 'px'; tip.style.top = (y + 16) + 'px';
+}
+
+// ---------- arrastar e soltar ----------
+function dropIndex(x) {
+  const off = st.mode === 'H' ? 1 : 0, list = M.list;
+  for (let i = off; i < list.length; i++) if (x < (list[i].x0 + list[i].x1) / 2) return i - off;
+  return st.comps.length;
+}
+function insertAt(idx, type, extra = {}) {
+  const c = mk(type, extra); st.comps.splice(clamp(idx, 0, st.comps.length), 0, c); sel = c.id; changed(true); renderSel(); return c;
+}
+function readDrag(e) { const t = e.dataTransfer.getData('text/plain') || ''; return t; }
+cv.addEventListener('dragover', e => { e.preventDefault(); dropX = evXY(e).x; });
+cv.addEventListener('dragleave', () => { dropX = null; });
+cv.addEventListener('drop', e => {
+  e.preventDefault(); const t = readDrag(e), idx = dropIndex(evXY(e).x); dropX = null;
+  handleDrop(t, idx);
+});
+function handleDrop(t, idx) {
+  if (t.startsWith('new:')) { const [, type, kind] = t.split(':'); if (CAT[type]) insertAt(idx, type, kind ? { kind } : {}); }
+  else if (t.startsWith('move:')) {
+    const id = +t.slice(5), from = st.comps.findIndex(c => c.id === id); if (from < 0) return;
+    const [c] = st.comps.splice(from, 1); st.comps.splice(idx > from ? idx - 1 : idx, 0, c); sel = id; changed(true);
+  }
+}
+// ================= PAINÉIS, CONTROLES E INICIALIZAÇÃO =================
+const PARAMS = {
+  pipe: [{ k: 'L', lab: 'Comprimento L', unit: 'm', min: 0.2, max: 100, log: true, hmax: 5000 }],
+  elbow: [{ k: 'kind', lab: 'Tipo', sel: ELBOWS }],
+  tee: [{ k: 'kind', lab: 'Escoamento', sel: TEES }],
+  gate: [{ k: 'open', lab: 'Abertura (curso da gaveta)', unit: '%', min: 5, max: 100, step: 1 }],
+  globe: [{ k: 'open', lab: 'Abertura (curso do obturador)', unit: '%', min: 5, max: 100, step: 1 }],
+  ball: [{ k: 'ang', lab: 'Ângulo de fechamento', unit: '°', min: 0, max: 70, step: 1 }],
+  check: [],
+  exp: [{ k: 'r', lab: 'Razão de diâmetros D₂/D₁', min: 1.1, max: 3, step: 0.01 }],
+  con: [{ k: 'r', lab: 'Razão de diâmetros D₂/D₁', min: 0.3, max: 0.9, step: 0.01 }],
+  diff: [{ k: 'r', lab: 'Razão de diâmetros D₂/D₁', min: 1.1, max: 3, step: 0.01 }, { k: 'th', lab: 'Ângulo total do cone θ', unit: '°', min: 4, max: 90, step: 1 }],
+  noz: [{ k: 'r', lab: 'Razão de diâmetros D₂/D₁', min: 0.3, max: 0.9, step: 0.01 }, { k: 'th', lab: 'Ângulo total do cone θ', unit: '°', min: 10, max: 180, step: 1 }],
+  orifice: [{ k: 'beta', lab: 'β = d/D', min: 0.2, max: 0.75, step: 0.01 }],
+  venturi: [{ k: 'beta', lab: 'β = d/D', min: 0.3, max: 0.75, step: 0.01 }],
+  pitot: [{ k: 'rr', lab: 'Posição radial da sonda r/R', min: 0, max: 0.95, step: 0.01 }],
+  pump: [{ k: 'H0', lab: 'Altura com vazão nula H₀', unit: 'm', min: 2, max: 150, step: 0.5 }, { k: 'Qmax', lab: 'Vazão com H = 0', unit: 'L/s', min: 0.2, max: 100, log: true, hmax: 2000 }, { k: 'eta', lab: 'Rendimento', unit: '%', min: 20, max: 90, step: 1 }, { k: 'npshr', lab: 'NPSH requerido', unit: 'm', min: 0.5, max: 12, step: 0.1 }],
+  turb: [{ k: 'KT', lab: 'Coeficiente de carga K_T (H_T = K_T V²/2g)', min: 0.5, max: 200, log: true }, { k: 'eta', lab: 'Rendimento', unit: '%', min: 30, max: 95, step: 1 }],
+};
+const PAL = [['pipe', 'Tubo reto'], ['elbow', 'Joelho 90°', '90std'], ['elbow', 'Joelho 45°', '45'], ['elbow', 'Curva 90° longa', '90flg'], ['tee', 'Tê'], ['gate', 'Gaveta'], ['globe', 'Globo'], ['ball', 'Esfera'], ['check', 'Retenção'],
+  ['exp', 'Expansão brusca'], ['con', 'Contração brusca'], ['diff', 'Difusor'], ['noz', 'Redução gradual'], ['orifice', 'Placa de orifício'], ['venturi', 'Venturi'], ['pitot', 'Pitot'], ['pump', 'Bomba'], ['turb', 'Turbina']];
+const ICON = {
+  pipe: 'M2 7H28M2 15H28', elbow: 'M2 8H14V20M2 15H8V20', elbow45: 'M2 9H13L22 2M2 16H16L26 8', elbow90flg: 'M2 8H8A8 8 0 0 1 16 16V21M2 15H8A1 1 0 0 1 9 16V21',
+  tee: 'M2 9H11V2M19 2V9H28M2 15H28', gate: 'M2 7H28M2 15H28M15 7V12M11 4H19M15 4V1', globe: 'M2 9H8M22 9H28M2 13H8M22 13H28M15 11m-7 0a7 6 0 1 0 14 0a7 6 0 1 0 -14 0M15 5V2',
+  ball: 'M2 8H28M2 14H28M15 11m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 11H18', check: 'M2 7H28M2 15H28M12 7L18 13', exp: 'M2 8H12V3H28M2 14H12V19H28', con: 'M2 3H16V8H28M2 19H16V14H28',
+  diff: 'M2 8H8L20 3H28M2 14H8L20 19H28', noz: 'M2 3H8L20 8H28M2 19H8L20 14H28', orifice: 'M2 6H28M2 16H28M15 6V9M15 13V16', venturi: 'M2 5H6L12 9H16L26 5H28M2 17H6L12 13H16L26 17H28',
+  pitot: 'M2 6H28M2 16H28M8 11H16V1', pump: 'M15 11m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M1 11H7M23 11H29M12 7L19 11L12 15Z', turb: 'M2 6H28M2 16H28M15 4V18M11 7L19 15M19 7L11 15',
+};
+function iconFor(t, kind) { const k = t === 'elbow' && kind === '45' ? 'elbow45' : t === 'elbow' && kind === '90flg' ? 'elbow90flg' : t; return `<svg viewBox="0 0 30 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; }
+
+let saveTimer = null;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+function changed() { dirty = true; saveSoon(); }
+const byId = id => M && M.list.find(r => r.c.id === id);
+
+// ---------- paleta e sequência ----------
+function buildPalette() {
+  const P = $('palette');
+  P.insertAdjacentHTML('beforeend', PAL.map(([t, nm, kind]) => `<button class="pbtn" draggable="true" data-t="${t}" data-k="${kind || ''}" title="${esc(CAT[t].nm)}">${iconFor(t, kind)}${esc(nm)}</button>`).join(''));
+  P.addEventListener('click', e => {
+    const b = e.target.closest('.pbtn'); if (!b) return;
+    const i = st.comps.findIndex(c => c.id === sel);
+    insertAt(i < 0 ? st.comps.length : i + 1, b.dataset.t, b.dataset.k ? { kind: b.dataset.k } : {});
+  });
+  P.addEventListener('dragstart', e => { const b = e.target.closest('.pbtn'); if (!b) return; e.dataTransfer.setData('text/plain', 'new:' + b.dataset.t + ':' + b.dataset.k); e.dataTransfer.effectAllowed = 'copy'; });
+  P.addEventListener('dragend', () => { dropX = null; });
+}
+function renderChips() {
+  const el = $('chips');
+  el.innerHTML = st.comps.map((c, i) => { const r = byId(c.id); return `<div class="chip${c.id === sel ? ' sel' : ''}" draggable="true" data-id="${c.id}" title="Arraste para reordenar">${i + 1}. ${esc(r ? compName(r) : CAT[c.type].nm)}<button class="x" data-del="${c.id}" aria-label="Remover ${esc(CAT[c.type].nm)}">×</button></div>`; }).join('') || '<span class="hint" style="padding:7px">Nenhum item. Use a barra acima.</span>';
+}
+(function chipEvents() {
+  const el = $('chips');
+  el.addEventListener('click', e => {
+    const d = e.target.closest('[data-del]'); if (d) { removeComp(+d.dataset.del); return; }
+    const ch = e.target.closest('.chip'); if (ch) select(+ch.dataset.id);
+  });
+  el.addEventListener('dragstart', e => { const ch = e.target.closest('.chip'); if (!ch) return; e.dataTransfer.setData('text/plain', 'move:' + ch.dataset.id); ch.classList.add('ghost'); });
+  el.addEventListener('dragend', e => { const ch = e.target.closest('.chip'); if (ch) ch.classList.remove('ghost'); el.classList.remove('drop'); });
+  const idxAt = e => { const chips = [...el.querySelectorAll('.chip')]; for (let i = 0; i < chips.length; i++) { const b = chips[i].getBoundingClientRect(); if (e.clientY < b.bottom && (e.clientY < b.top || e.clientX < b.left + b.width / 2)) return i; } return chips.length; };
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drop'));
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drop'); handleDrop(readDrag(e), idxAt(e)); });
+})();
+function removeComp(id) {
+  const i = st.comps.findIndex(c => c.id === id); if (i < 0) return;
+  st.comps.splice(i, 1); if (sel === id) sel = st.comps[Math.min(i, st.comps.length - 1)]?.id ?? null; renderSel(); changed();
+}
+function select(id) { sel = id; renderSel(); changed(); }
+
+// ---------- acessório selecionado ----------
+function logPos(v, p) { return (Math.log10(v) - Math.log10(p.min)) / (Math.log10(p.max) - Math.log10(p.min)) * 1000; }
+function logVal(x, p) { return 10 ** (Math.log10(p.min) + x / 1000 * (Math.log10(p.max) - Math.log10(p.min))); }
+const shown = v => String(+(+v).toPrecision(4));
+function renderSel() {
+  const body = $('selBody'), c = st.comps.find(c => c.id === sel);
+  if (!c) { body.innerHTML = '<p class="hint">Clique em um item no desenho (faixa dos nomes, abaixo do tubo), na sequência ou na tabela para ver e mudar os parâmetros dele.</p>'; return; }
+  const spec = PARAMS[c.type] || [];
+  let h = `<div class="selhead"><h3>${esc(CAT[c.type].nm)}</h3><button data-a="left" aria-label="Mover para a esquerda">◀</button><button data-a="right" aria-label="Mover para a direita">▶</button><button data-a="dup">Duplicar</button><button data-a="del">Remover</button></div><div class="selgrid"><div>`;
+  for (const p of spec) {
+    if (p.sel) h += `<div class="ctl"><label for="sp_${p.k}">${p.lab}</label><select id="sp_${p.k}" data-k="${p.k}">${Object.entries(p.sel).map(([k, v]) => `<option value="${k}"${c[p.k] === k ? ' selected' : ''}>${esc(v.nm)}</option>`).join('')}</select></div>`;
+    else h += `<div class="ctl"><label for="sn_${p.k}">${p.lab}</label><div class="row"><input type="range" id="sr_${p.k}" data-k="${p.k}" ${p.log ? 'min="0" max="1000" step="1"' : `min="${p.min}" max="${p.max}" step="${p.step || 'any'}"`}><input type="number" id="sn_${p.k}" data-k="${p.k}" step="any"><span class="u">${p.unit || ''}</span></div></div>`;
+  }
+  if (CAT[c.type].hasK) h += `<label class="chk"><input type="checkbox" id="kOwn"${c.Kc != null ? ' checked' : ''}>Usar K próprio (ex.: valor da apostila)</label><div class="ctl${c.Kc != null ? '' : ' hide'}" id="kOwnCtl"><div class="row"><input type="number" id="kOwnNum" step="any" min="0" style="width:100%"><span class="u">K</span></div></div>`;
+  if (!spec.length && !CAT[c.type].hasK) h += '<p class="hint">Sem parâmetros.</p>';
+  h += `</div><div><dl class="kv" id="selRes"></dl>${c.type === 'pump' ? '<canvas id="pumpCv" aria-label="Curva da bomba e curva do sistema"></canvas>' : ''}</div></div>`;
+  body.innerHTML = h;
+  for (const p of spec) {
+    if (p.sel) { $('sp_' + p.k).addEventListener('change', e => { c[p.k] = e.target.value; changed(); }); continue; }
+    const R = $('sr_' + p.k), N = $('sn_' + p.k);
+    const syncR = () => { R.value = p.log ? logPos(clamp(c[p.k], p.min, p.max), p) : clamp(c[p.k], p.min, p.max); N.value = shown(c[p.k]); };
+    syncR();
+    R.addEventListener('input', () => { c[p.k] = p.log ? +logVal(+R.value, p).toPrecision(4) : +R.value; N.value = shown(c[p.k]); changed(); });
+    N.addEventListener('change', () => { const v = parseFloat(String(N.value).replace(',', '.')); if (isFinite(v)) c[p.k] = clamp(v, p.hmin ?? p.min, p.hmax ?? p.max); syncR(); changed(); });
+  }
+  if (CAT[c.type].hasK) {
+    const kN = $('kOwnNum'); kN.value = c.Kc != null ? shown(c.Kc) : '';
+    $('kOwn').addEventListener('change', e => { const r = byId(c.id); if (e.target.checked) { c.Kc = +(r ? r.K0 : 1).toPrecision(3); kN.value = shown(c.Kc); $('kOwnCtl').classList.remove('hide'); } else { c.Kc = null; $('kOwnCtl').classList.add('hide'); } changed(); });
+    kN.addEventListener('change', () => { const v = parseFloat(String(kN.value).replace(',', '.')); if (isFinite(v) && v >= 0) c.Kc = v; kN.value = shown(c.Kc); changed(); });
+  }
+  body.querySelector('.selhead').addEventListener('click', e => {
+    const a = e.target.dataset.a; if (!a) return; const i = st.comps.findIndex(q => q.id === c.id);
+    if (a === 'del') { removeComp(c.id); return; }
+    if (a === 'dup') { const d = { ...JSON.parse(JSON.stringify(c)), id: uid++ }; st.comps.splice(i + 1, 0, d); sel = d.id; renderSel(); changed(); return; }
+    const j = a === 'left' ? i - 1 : i + 1; if (j < 0 || j >= st.comps.length) return;
+    [st.comps[i], st.comps[j]] = [st.comps[j], st.comps[i]]; changed();
+  });
+  renderSelResults();
+}
+function kvRows(rows) { return rows.map(r => r === '-' ? '<div class="sep"></div>' : `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join(''); }
+function renderSelResults() {
+  const el = $('selRes'); if (!el) return; const r = byId(sel); if (!r) { el.innerHTML = ''; return; }
+  const rho = st.rho, Pa = v => fmt(v / 1000, 4) + ' kPa', rows = [], c = r.c, rg = regime(r.Re1, st.ideal);
+  rows.push(['D na entrada', fmt(r.Din * 1000, 4) + ' mm']);
+  if (Math.abs(r.Dout - r.Din) > 1e-9) rows.push(['D na saída', fmt(r.Dout * 1000, 4) + ' mm']);
+  rows.push(['V média na entrada', fmt(r.V1, 3) + ' m/s'], ['Re na entrada', fmtI(r.Re1) + ' · ' + rg.nm], '-');
+  if (r.type === 'pipe') {
+    rows.push(['Fator de atrito f', fmt(r.f, 4)], ['f·L/D', fmt(r.fLD, 3)], ['Perda h_L = f(L/D)V²/2g', fmt(r.hL, 4) + ' m'], ['Δp por atrito', Pa(rho * g * r.hL)], ['Gradiente Δp/L', fmt(rho * g * r.hL / r.L / 1000, 4) + ' kPa/m']);
+  } else if (r.type === 'pump') {
+    const i = r.info, NPa = st.pv != null ? (r.pin + PATM - st.pv) / (rho * g) + r.V1 * r.V1 / (2 * g) : null;
+    rows.push(['Altura manométrica H', fmt(i.H, 4) + ' m'], ['Δp na bomba', Pa(r.pout - r.pin)], ['Potência hidráulica ρgQH', fmt(i.Ph, 3) + ' W'], ['Potência no eixo', fmt(i.Pe, 3) + ' W'],
+      ['NPSH disponível', NPa != null ? fmt(NPa, 3) + ' m' : '—'], ['NPSH requerido', fmt(c.npshr, 3) + ' m']);
+    if (st.mode === 'Q') rows.push(['Observação', 'vazão imposta: a bomba só soma pressão']);
+  } else if (r.type === 'turb') {
+    const i = r.info; rows.push(['Carga extraída H_T', fmt(i.HT, 4) + ' m'], ['Δp na turbina', Pa(r.pout - r.pin)], ['Potência retirada do fluido', fmt(i.Pf, 3) + ' W'], ['Potência no eixo (η)', fmt(i.Pe, 3) + ' W']);
+  } else {
+    const kTxt = (c.Kc != null ? ' (próprio)' : (r.type === 'orifice' || r.type === 'venturi' || r.type === 'pitot') ? '' : ' (tabela)');
+    rows.push(['K referido a ' + r.Kref, fmt(r.K, 3) + kTxt]);
+    if (r.Klam > 1e-3) rows.push(['parcela laminar K₁/Re', fmt(r.Klam, 3)]);
+    if (c.Kc != null && r.K0 != null) rows.push(['K da tabela', fmt(r.K0, 3)]);
+    rows.push(['Perda h_L', fmt(r.hL, 4) + ' m'], ['Δp de perda (ρg h_L)', Pa(rho * g * r.hL)]);
+  }
+  rows.push('-', ['p na entrada', Pa(r.pin)], ['p na saída', Pa(r.pout)], ['Variação de p estática', Pa(r.pout - r.pin)]);
+  if (r.pmin < Math.min(r.pin, r.pout) - 1) rows.push(['p mínima (garganta/veia)', Pa(r.pmin)], ['p mínima absoluta', Pa(r.pmin + PATM)]);
+  if (r.type === 'orifice' || r.type === 'venturi') {
+    const i = r.info, A = r.type === 'orifice' ? i.Ao : i.At, mi = manoInfo(r), Qc = i.Cd * A * Math.sqrt(2 * Math.max(0, i.dpMeas) / rho) / Math.sqrt(1 - i.beta ** 4);
+    rows.push('-', ['Coeficiente de descarga C', fmt(i.Cd, 4) + (r.type === 'orifice' && !st.ideal ? ' (RHG)' : '')], ['Δp entre as tomadas', Pa(i.dpMeas)]);
+    if (mi.hHg != null) rows.push(['Deflexão no manômetro (Hg)', fmt(mi.hHg * 1000, 4) + ' mm']);
+    rows.push(['Q calculada pelo medidor', fmt(Qc * 1000, 4) + ' L/s'], ['Perda permanente', fmt(i.perm * 100, 3) + ' % de Δp']);
+    rows.push(['Faixa de validade', i.valid ? 'dentro' : esc(i.why.join('; '))]);
+  }
+  if (r.type === 'pitot') {
+    const pr = pitotRead(r), Vm = M.Q / (Math.PI * r.Din * r.Din / 4), hHg = rho < RHO_MANO ? pr.dp / ((RHO_MANO - rho) * g) : null;
+    rows.push('-', ['u no ponto da sonda', fmt(pr.u, 4) + ' m/s'], ['u / V média', fmt(pr.u / Math.max(1e-12, Vm), 3)], ['p₀ − p = ½ρu²', Pa(pr.dp)]);
+    if (hHg != null) rows.push(['Deflexão equivalente (Hg)', fmt(hHg * 1000, 4) + ' mm']);
+    rows.push(['Q se u fosse a média', fmt(pr.u * Math.PI * r.Din * r.Din / 4 * 1000, 4) + ' L/s'], ['Q real', fmt(M.Q * 1000, 4) + ' L/s']);
+  }
+  if (r.cav) rows.push(['Cavitação', '<b style="color:var(--acc)">sim, p_abs &lt; p_v</b>']);
+  el.innerHTML = kvRows(rows);
+  if (r.type === 'pump') drawPump(r);
+}
+function setupCanvas(el, Hh) {
+  const W = el.clientWidth || 300, H = Hh || el.clientHeight || 190, d = Math.min(2, devicePixelRatio || 1);
+  el.width = Math.round(W * d); el.height = Math.round(H * d); const c = el.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); return { c, W, H };
+}
+function drawPump(r) {
+  const el = $('pumpCv'); if (!el) return; const { c, W, H } = setupCanvas(el, 190), p = r.c, Qm = p.Qmax / 1000;
+  const qMax = Math.max(Qm * 1.08, M.Q * 1.2, 1e-6), N = 36, pump = [], sys = [];
+  for (let i = 0; i <= N; i++) { const q = qMax * i / N; pump.push([q, p.H0 * (1 - (q / Qm) ** 2)]); }
+  if (st.mode === 'H') for (let i = 0; i <= N; i++) { const q = qMax * i / N, R0 = runLine(st, q, st.ideal, { noPump: p.id }); sys.push([q, -R0.pout / (st.rho * g)]); }
+  let hmax = p.H0 * 1.12; for (const s of sys) hmax = Math.max(hmax, Math.min(s[1], p.H0 * 2.2));
+  const m = { l: 40, r: 10, t: 10, b: 30 }, X = q => m.l + q / qMax * (W - m.l - m.r), Y = h => H - m.b - h / hmax * (H - m.t - m.b);
+  c.font = '11px Barlow, sans-serif'; c.strokeStyle = C.line; c.fillStyle = C.muted; c.lineWidth = 1;
+  const tq = niceTicks(0, qMax * 1000, 4), th = niceTicks(0, hmax, 4);
+  c.textAlign = 'center'; for (const v of tq.t) { if (v / 1000 > qMax) continue; const x = X(v / 1000); c.beginPath(); c.moveTo(x, m.t); c.lineTo(x, H - m.b); c.stroke(); c.fillText(fmt(v, 3), x, H - m.b + 13); }
+  c.textAlign = 'right'; for (const v of th.t) { if (v > hmax) continue; const y = Y(v); c.beginPath(); c.moveTo(m.l, y); c.lineTo(W - m.r, y); c.stroke(); c.fillText(fmt(v, 3), m.l - 4, y + 4); }
+  c.textAlign = 'center'; c.fillText('Q (L/s)', (m.l + W - m.r) / 2, H - 3); c.save(); c.translate(10, (m.t + H - m.b) / 2); c.rotate(-Math.PI / 2); c.fillText('H (m)', 0, 0); c.restore();
+  c.save(); c.beginPath(); c.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); c.clip();
+  const pl = (arr, col, dash) => { c.strokeStyle = col; c.lineWidth = 2.2; c.setLineDash(dash || []); c.beginPath(); arr.forEach(([q, h], i) => i ? c.lineTo(X(q), Y(h)) : c.moveTo(X(q), Y(h))); c.stroke(); c.setLineDash([]); };
+  pl(pump, C.water); if (sys.length) pl(sys, C.egl, [6, 3]);
+  const op = [M.Q, r.Hm]; c.fillStyle = C.ink; c.beginPath(); c.arc(X(op[0]), Y(op[1]), 5, 0, 6.283); c.fill(); c.restore();
+  c.textAlign = 'left'; c.fillStyle = C.water; c.fillText('bomba', m.l + 6, m.t + 12); if (sys.length) { c.fillStyle = C.egl; c.fillText('sistema', m.l + 52, m.t + 12); }
+  c.fillStyle = C.ink; c.fillText('ponto de operação', m.l + (sys.length ? 104 : 52), m.t + 12);
+}
+
+// ---------- medidor pontual ----------
+function localU(q, ym, r) {
+  if (Math.abs(ym - q.yc) <= q.rc) return { u: q.V * uRel((ym - q.yc) / q.rc, r.prof), core: true };
+  const top = ym > q.yc, gap = top ? q.R - (q.yc + q.rc) : (q.yc - q.rc) + q.R, d = top ? q.R - ym : ym + q.R;
+  return { u: st.ideal || r.eddies.length === 0 ? 0 : -0.12 * q.V * Math.sin(Math.PI * clamp(d / Math.max(1e-9, gap), 0, 1)), core: false };
+}
+function updateProbe() {
+  const P = probePos(), el = $('probeBody'); if (!P) { el.innerHTML = ''; return; }
+  const r = P.L.r, q = P.q, ym = probe.e * q.R, lu = localU(q, ym, r), rho = st.rho, Pa = v => fmt(v / 1000, 4) + ' kPa';
+  let xd = 0; for (const o of M.list) { if (o === r) { if (o.type === 'pipe') xd += P.L.s * o.c.L; break; } if (o.type === 'pipe') xd += o.c.L; }
+  const Vs = M.Q / (Math.PI * q.R * q.R), Re = st.ideal ? Infinity : rho * Vs * 2 * q.R / st.mu, rows = [];
+  rows.push(['Trecho', esc(compName(r))], ['Distância (trechos retos)', fmt(xd, 3) + ' m'], ['Altura no corte r/R', fmt(probe.e, 2)], ['D local', fmt(q.R * 2000, 4) + ' mm'], '-',
+    ['V média na seção (Q/A)', fmt(Vs, 4) + ' m/s']);
+  if (Math.abs(q.rc - q.R) > q.R * 0.01) rows.push(['V no núcleo (jato)', fmt(q.V, 4) + ' m/s']);
+  rows.push([lu.core ? 'u local' : 'u local (recirculação)', fmt(lu.u, 3) + ' m/s'], '-',
+    ['p estática (man.)', Pa(q.p)], ['p estática (abs.)', Pa(q.p + PATM)], ['½ρu² local', Pa(0.5 * rho * lu.u * lu.u)], ['p total local p + ½ρu²', Pa(q.p + 0.5 * rho * lu.u * lu.u)], ['p total média (linha total)', Pa(q.pt)], '-',
+    ['Carga de pressão p/ρg', fmt(q.p / (rho * g), 4) + ' m'], ['Carga cinética V²/2g', fmt(q.V * q.V / (2 * g), 3) + ' m'], ['Re local', st.ideal ? '∞ (ideal)' : fmtI(Re) + ' · ' + regime(Re, false).nm]);
+  if (st.pv != null && q.p + PATM < st.pv) rows.push(['Cavitação', '<b style="color:var(--acc)">p_abs &lt; p_v</b>']);
+  el.innerHTML = kvRows(rows);
+  drawProfMini(r, q, ym, lu);
+}
+function drawProfMini(r, q, ym, lu) {
+  const { c, W, H } = setupCanvas($('profCv'), 190), m = { l: 8, r: 10, t: 14, b: 28 };
+  const N = 80, pts = []; let umin = 0, umax = 1e-12;
+  for (let i = 0; i <= N; i++) { const y = q.R - 2 * q.R * i / N, u = localU(q, y, r).u; pts.push([y, u]); umin = Math.min(umin, u); umax = Math.max(umax, u); }
+  const Vs = M.Q / (Math.PI * q.R * q.R); umax = Math.max(umax, Vs) * 1.1; umin = umin < 0 ? umin * 1.3 : 0;
+  const X = u => m.l + (u - umin) / (umax - umin) * (W - m.l - m.r), Y = y => m.t + (q.R - y) / (2 * q.R) * (H - m.t - m.b);
+  c.strokeStyle = C.steel; c.lineWidth = 3; c.beginPath(); c.moveTo(m.l - 4, Y(q.R)); c.lineTo(W - 2, Y(q.R)); c.moveTo(m.l - 4, Y(-q.R)); c.lineTo(W - 2, Y(-q.R)); c.stroke();
+  c.strokeStyle = C.line; c.lineWidth = 1; c.beginPath(); c.moveTo(X(0), Y(q.R)); c.lineTo(X(0), Y(-q.R)); c.stroke();
+  c.fillStyle = hexA(C.sel, 0.14); c.strokeStyle = C.sel; c.lineWidth = 1.8;
+  c.beginPath(); c.moveTo(X(0), Y(q.R)); for (const [y, u] of pts) c.lineTo(X(u), Y(y)); c.lineTo(X(0), Y(-q.R)); c.closePath(); c.fill();
+  c.beginPath(); pts.forEach(([y, u], i) => i ? c.lineTo(X(u), Y(y)) : c.moveTo(X(u), Y(y))); c.stroke();
+  if (!st.ideal) { c.strokeStyle = C.muted; c.setLineDash([4, 3]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(X(Vs), Y(q.R)); c.lineTo(X(Vs), Y(-q.R)); c.stroke(); c.setLineDash([]); }
+  c.strokeStyle = C.egl; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(m.l, Y(ym)); c.lineTo(W - m.r, Y(ym)); c.stroke(); c.setLineDash([]);
+  c.fillStyle = C.egl; c.beginPath(); c.arc(X(lu.u), Y(ym), 4.5, 0, 6.283); c.fill();
+  c.fillStyle = C.muted; c.font = '11px Barlow, sans-serif'; c.textAlign = 'left';
+  c.fillText(st.ideal ? 'perfil uniforme (ideal)' : 'tracejado: V média', m.l, H - 14); c.fillText('u máx ' + fmt(Math.max(...pts.map(p => p[1])), 3) + ' m/s', m.l, H - 2);
+  c.fillText('parede', m.l, m.t - 4);
+}
+
+// ---------- métricas, alertas, tabela ----------
+function renderMetrics() {
+  const m = M, list = m.list, rho = st.rho, hL = list.reduce((a, r) => a + r.hL, 0);
+  const rg = regime(st.ideal ? Infinity : rho * m.V0 * st.D / st.mu, st.ideal), Re0 = rho * m.V0 * st.D / st.mu, p1 = list.find(r => r.type === 'pipe');
+  const pumps = list.filter(r => r.type === 'pump'), turbs = list.filter(r => r.type === 'turb');
+  let h = `<div><span>${st.mode === 'H' ? 'Vazão calculada' : 'Vazão'}</span><b>${fmt(m.Q * 1000, 4)} <small>L/s</small></b><span>${fmt(m.Q * 3600, 3)} m³/h</span></div>`;
+  h += `<div><span>V na entrada</span><b>${fmt(m.V0, 3)} <small>m/s</small></b><span>D ${fmt(st.D * 1000, 4)} mm</span></div>`;
+  h += `<div><span>Reynolds na entrada</span><b>${st.ideal ? '∞' : fmtI(Re0)}<span class="badge b-${rg.k}">${rg.nm.split(' ')[0]}</span></b><span>ν ${st.ideal ? '0' : fmtSci(st.mu / rho)} m²/s</span></div>`;
+  h += `<div><span>f no 1º tubo reto</span><b>${p1 ? fmt(p1.f, 3) : '—'}</b><span>${st.fMode === 'manual' ? 'valor fixo' : st.ideal ? 'sem atrito' : ({ colebrook: 'Colebrook', churchill: 'Churchill', swamee: 'Swamee-Jain' }[st.fMode])}</span></div>`;
+  h += `<div><span>Perda de carga total</span><b>${fmt(hL, 3)} <small>m</small></b><span>${fmt(rho * g * hL / 1000, 3)} kPa</span></div>`;
+  h += `<div><span>Potência dissipada</span><b>${fmt(rho * g * m.Q * hL, 3)} <small>W</small></b><span>ρ g Q h<sub>L</sub></span></div>`;
+  if (st.mode === 'Q') h += `<div><span>p na saída</span><b>${fmt(toU(m.pout), 4)} <small>${uLab()}</small></b><span>entrada ${fmt(toU(st.pin), 4)}</span></div>`;
+  for (const r of pumps) h += `<div><span>Bomba</span><b>${fmt(r.Hm, 3)} <small>m</small></b><span>${fmt(r.info.Pe, 3)} W no eixo</span></div>`;
+  for (const r of turbs) h += `<div><span>Turbina</span><b>${fmt(r.info.Pe, 3)} <small>W</small></b><span>H<sub>T</sub> ${fmt(r.info.HT, 3)} m</span></div>`;
+  $('metrics').innerHTML = h;
+}
+function renderAlerts() {
+  const a = [], list = M.list;
+  if (!st.comps.length) a.push(['info', 'Linha vazia. Adicione um tubo reto e os acessórios que quiser.']);
+  if (M.noflow) a.push(['', 'Sem escoamento: a carga disponível não vence a linha.']);
+  if (M.cav.length) a.push(['', `Cavitação: a pressão absoluta fica abaixo da pressão de vapor (${fmt(st.pv / 1000, 3)} kPa) em ${M.cav.map(r => esc(compName(r))).join(', ')}. Na prática formariam bolhas de vapor; ali o modelo monofásico deixa de valer.`]);
+  else if (M.negAbs.length) a.push(['', `Pressão absoluta negativa em ${M.negAbs.map(r => esc(compName(r))).join(', ')}: fisicamente impossível. Aumente a pressão de entrada ou reduza a vazão.`]);
+  for (const r of list) if (r.type === 'pump') {
+    if (r.info.over) a.push(['', 'A vazão passou da vazão máxima da bomba: ela deixa de somar carga (H < 0).']);
+    if (st.pv != null) { const NPa = (r.pin + PATM - st.pv) / (st.rho * g) + r.V1 * r.V1 / (2 * g); if (NPa < r.c.npshr) a.push(['', `NPSH disponível (${fmt(NPa, 3)} m) menor que o requerido (${fmt(r.c.npshr, 3)} m): a bomba cavita.`]); }
+  }
+  if (!st.ideal && st.fMode !== 'manual' && st.fMode !== 'churchill') { const tr = list.filter(r => r.type === 'pipe' && r.Re1 >= 2300 && r.Re1 < 4000); if (tr.length) a.push(['info', 'Re na faixa de transição (2300–4000) em algum trecho: f interpolado, com incerteza grande.']); }
+  for (const r of list) if ((r.type === 'orifice' || r.type === 'venturi') && !r.info.valid && !st.ideal) a.push(['info', `${compName(r)} fora da faixa da norma: ${esc(r.info.why.join('; '))}.`]);
+  if (st.ideal) a.push(['info', 'Fluido ideal: sem atrito e sem perdas localizadas. A linha de pressão total fica horizontal (muda só em bombas e turbinas) e a pressão estática se recupera por completo depois de cada estreitamento.']);
+  if (st.fMode === 'manual' && !st.ideal) a.push(['info', 'f fixo em todos os tubos retos: ignora Re e rugosidade.']);
+  if (st.rho < 20) a.push(['info', 'Gás tratado como incompressível: vale para velocidades baixas (Ma < 0,3) e pequena variação de pressão.']);
+  if (st.view.fix && Lay.outFix) a.push(['info', 'Escala fixa: parte das pressões está fora da faixa escolhida e aparece cortada (▲ ou ▼ nos piezômetros). As leituras numéricas continuam corretas.']);
+  $('alerts').innerHTML = a.map(([k, t]) => `<div class="alert ${k}">${t}</div>`).join('');
+}
+function renderTable() {
+  const rho = st.rho, Pa = v => fmt(v / 1000, 4);
+  let h = '<thead><tr><th>#</th><th>Item</th><th>D (mm)</th><th>V (m/s)</th><th>Re</th><th>K ou f·L/D</th><th>h<sub>L</sub> (m)</th><th>Δp perda (kPa)</th><th>p entrada (kPa)</th><th>p saída (kPa)</th><th>p mín. (kPa)</th></tr></thead><tbody>';
+  let i = 0;
+  for (const r of M.list) {
+    const n = r.type === 'entr' ? '–' : ++i, mach = r.type === 'pump' || r.type === 'turb';
+    const kcol = r.type === 'pipe' ? fmt(r.fLD, 3) : mach ? (r.type === 'pump' ? '+' : '−') + fmt(Math.abs(r.Hm), 3) + ' m' : fmt(r.K, 3) + (r.Kref === 'V₂' ? ' (V₂)' : '');
+    h += `<tr data-id="${r.type === 'entr' ? '' : r.c.id}"${r.c.id === sel ? ' class="sel"' : ''}><td>${n}</td><td>${esc(compName(r))} <span style="color:var(--muted)">${esc(r.type === 'pipe' ? '' : compSub(r))}</span></td><td>${fmt(r.Din * 1000, 4)}${Math.abs(r.Dout - r.Din) > 1e-9 ? ' → ' + fmt(r.Dout * 1000, 4) : ''}</td><td>${fmt(r.V1, 3)}</td><td>${st.ideal ? '∞' : fmtI(r.Re1)}</td><td>${kcol}</td><td>${fmt(r.hL, 3)}</td><td>${Pa(rho * g * r.hL)}</td><td>${Pa(r.pin)}</td><td>${Pa(r.pout)}</td><td${r.cav ? ' style="color:var(--acc);font-weight:600"' : ''}>${Pa(r.pmin)}</td></tr>`;
+  }
+  const hL = M.list.reduce((a, r) => a + r.hL, 0);
+  h += `</tbody><tfoot><tr><td></td><td>Total</td><td></td><td></td><td></td><td></td><td>${fmt(hL, 4)}</td><td>${Pa(rho * g * hL)}</td><td>${M.list.length ? Pa(M.list[0].pin) : ''}</td><td>${Pa(M.pout)}</td><td></td></tr></tfoot>`;
+  $('tbl').innerHTML = h;
+}
+$('tbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr && tr.dataset.id) select(+tr.dataset.id); });
+
+// ---------- calculadora de Reynolds e Moody ----------
+function reFill() {
+  if (!$('reFollow').checked || !M) return;
+  const v = { reRho: st.rho, reMu: st.mu * 1000, reD: st.D * 1000, reV: M.V0, reEps: st.eps * 1000 };
+  for (const k in v) $(k).value = shown(v[k]);
+}
+function reCalc() {
+  const n = id => parseFloat(String($(id).value).replace(',', '.'));
+  const rho = n('reRho'), mu = n('reMu') / 1000, D = n('reD') / 1000, V = n('reV'), eps = (n('reEps') || 0) / 1000;
+  const out = $('reRes');
+  if (!(rho > 0 && mu > 0 && D > 0 && V >= 0)) { out.innerHTML = '<p class="hint">Preencha ρ, μ, D e V com valores positivos.</p>'; drawMoody(null); return; }
+  const Re = rho * V * D / mu, rr = eps / D, rg = regime(Re, false), cb = Re > 0 ? fColebrook(Math.max(Re, 1), rr) : { f: NaN, it: 0 };
+  const fl = 64 / Re, fs = fSwamee(Re, rr), fh = fHaaland(Re, rr), fc = fChurchill(Re, rr);
+  const fUse = Re < 2300 ? fl : Re < 4000 ? frictionFactor(Re, rr, 'colebrook') : cb.f;
+  const Le = Re < 2300 ? 0.05 * Re * D : 4.4 * Math.pow(Re, 1 / 6) * D;
+  const rows = [['Laminar 64/Re' + (Re < 2300 ? '' : ' (não se aplica)'), fmt(fl, 4)], [`Colebrook (${cb.it} iterações)` + (Re < 4000 ? ' (não se aplica)' : ''), fmt(cb.f, 4)], ['Swamee-Jain', fmt(fs, 4)], ['Haaland', fmt(fh, 4)], ['Churchill (todas as faixas)', fmt(fc, 4)], '-',
+    ['f usado no ponto do diagrama', fmt(fUse, 4)], ['Comprimento de entrada L<sub>e</sub>', fmt(Le, 3) + ' m (' + fmt(Le / D, 3) + ' D)'], ['Δp/L = f ρV²/2D', fmt(fUse * rho * V * V / (2 * D) / 1000, 4) + ' kPa/m'], ['Q = V πD²/4', fmt(V * Math.PI * D * D / 4 * 1000, 4) + ' L/s']];
+  out.innerHTML = `<div class="reBig">Re = ${fmtI(Re)}<span class="badge b-${rg.k}">${rg.nm}</span></div>
+    <p class="eq">Re = ρVD/μ = ${fmt(rho, 4)} × ${fmt(V, 4)} × ${fmt(D, 4)} / ${fmtSci(mu)} · ν = μ/ρ = ${fmtSci(mu / rho)} m²/s · ε/D = ${fmtSci(rr)}</p><dl class="kv">${kvRows(rows)}</dl>`;
+  drawMoody(Re, fUse, rr);
+}
+function drawMoody(Re, f, rr) {
+  const el = $('moody'), { c, W, H } = setupCanvas(el, el.clientHeight || 300), m = { l: 58, r: 58, t: 10, b: 32 };
+  const x0 = Math.log10(600), x1 = 8, y0 = Math.log10(0.008), y1 = Math.log10(0.1);
+  const X = R => m.l + (Math.log10(R) - x0) / (x1 - x0) * (W - m.l - m.r), Y = ff => H - m.b - (Math.log10(ff) - y0) / (y1 - y0) * (H - m.t - m.b);
+  c.font = '11px Barlow, sans-serif'; c.lineWidth = 1;
+  c.fillStyle = hexA(C.acc, 0.08); c.fillRect(X(2300), m.t, X(4000) - X(2300), H - m.t - m.b);
+  for (let e = 3; e <= 8; e++) for (const k of [1, 2, 5]) {
+    const R = k * 10 ** e; if (R < 600 || R > 1e8) continue; const x = X(R);
+    c.strokeStyle = k === 1 ? C.line : hexA(C.line, 0.5); c.beginPath(); c.moveTo(x, m.t); c.lineTo(x, H - m.b); c.stroke();
+    if (k === 1) { c.fillStyle = C.muted; c.textAlign = 'center'; c.fillText('10' + String(e).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]), x, H - m.b + 14); }
+  }
+  for (const ff of [0.008, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1]) {
+    const y = Y(ff); c.strokeStyle = C.line; c.beginPath(); c.moveTo(m.l, y); c.lineTo(W - m.r, y); c.stroke();
+    c.fillStyle = C.muted; c.textAlign = 'right'; c.fillText(fmt(ff, 2), m.l - 5, y + 4);
+  }
+  c.textAlign = 'center'; c.fillStyle = C.muted; c.fillText('Re', (m.l + W - m.r) / 2, H - 4);
+  c.save(); c.translate(11, (m.t + H - m.b) / 2); c.rotate(-Math.PI / 2); c.fillText('f', 0, 0); c.restore();
+  c.save(); c.beginPath(); c.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); c.clip();
+  c.strokeStyle = C.ink; c.lineWidth = 1.6; c.beginPath(); c.moveTo(X(640), Y(0.1)); c.lineTo(X(2300), Y(64 / 2300)); c.stroke();
+  const curve = (rr2, col, lw) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let i = 0; i <= 90; i++) { const R = 10 ** (Math.log10(4000) + i / 90 * (8 - Math.log10(4000))); const y = Y(fColebrook(R, rr2).f); i ? c.lineTo(X(R), y) : c.moveTo(X(R), y); } c.stroke(); };
+  const RRs = [0, 1e-6, 1e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05];
+  for (const q of RRs) curve(q, hexA(C.muted, 0.7), 1);
+  c.restore();
+  c.fillStyle = C.muted; c.textAlign = 'left';
+  const sup = e => String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+  for (const q of [0, 1e-5, 1e-4, 1e-3, 0.005, 0.01, 0.02, 0.05]) { const y = Y(fColebrook(1e8, q).f); if (y > H - m.b + 2) continue; c.fillText(q === 0 ? 'liso' : q >= 1e-3 ? q.toLocaleString('pt-BR') : '10' + sup(Math.round(Math.log10(q))), W - m.r + 4, y + 4); }
+  c.fillText('ε/D', W - m.r + 4, m.t + 8);
+  c.fillStyle = C.acc; c.textAlign = 'center'; c.fillText('transição', X(3030), m.t + 12);
+  c.fillStyle = C.ink; c.fillText('laminar 64/Re', X(1100), Y(0.07));
+  if (Re == null || !(Re > 0)) return;
+  if (Re >= 4000) { c.save(); c.beginPath(); c.rect(m.l, m.t, W - m.l - m.r, H - m.t - m.b); c.clip(); curve(rr, C.water, 2.4); c.restore(); }
+  const px = clamp(X(Re), m.l, W - m.r), py = clamp(Y(f), m.t, H - m.b), out = px !== X(Re) || py !== Y(f);
+  c.strokeStyle = C.egl; c.lineWidth = 1; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(px, H - m.b); c.lineTo(px, py); c.lineTo(m.l, py); c.stroke(); c.setLineDash([]);
+  c.fillStyle = C.egl; c.beginPath(); c.arc(px, py, 5.5, 0, 6.283); c.fill(); c.strokeStyle = C.card; c.lineWidth = 2; c.stroke();
+  c.fillStyle = C.ink; c.textAlign = px > W - 150 ? 'right' : 'left'; c.font = '600 12px Barlow, sans-serif';
+  c.fillText((out ? 'fora da escala: ' : '') + 'Re ' + fmtI(Re) + ' · f ' + fmt(f, 3), px + (px > W - 150 ? -9 : 9), py < m.t + 20 ? py + 18 : py - 9);
+}
+['reRho', 'reMu', 'reD', 'reV', 'reEps'].forEach(id => $(id).addEventListener('input', () => { $('reFollow').checked = false; reCalc(); }));
+$('reFollow').addEventListener('change', () => { reFill(); reCalc(); });
+
+function renderLegend() {
+  const it = [['estática (piezométrica)', 'var(--water)', 'solid'], ['total = estática + ½ρV²', 'var(--egl)', 'dashed'], ['dinâmica ½ρV²', 'var(--sel)', 'solid'], ['fluido ideal (comparação)', 'var(--muted)', 'dotted'], ['pressão de vapor / cavitação', 'var(--acc)', 'dotted'], ['perfil de velocidade', 'var(--sel)', 'solid'], ['recirculação', 'var(--acc)', 'dashed']];
+  $('legend').innerHTML = it.map(([t, col, ls]) => `<span><i style="border-top-color:${col};border-top-style:${ls}"></i>${t}</span>`).join('') + '<span>Pitot: coluna rosa = pressão de estagnação</span>';
+}
+
+// ---------- barra lateral ----------
+const pairs = [];
+function bindPair(rid, nid, o) {
+  const R = $(rid), N = $(nid), lg = o.log;
+  const toPos = v => lg ? (Math.log10(v) - Math.log10(o.min)) / (Math.log10(o.max) - Math.log10(o.min)) * 1000 : v;
+  const fromPos = p => lg ? 10 ** (Math.log10(o.min) + p / 1000 * (Math.log10(o.max) - Math.log10(o.min))) : p;
+  o.sync = () => { const v = o.get(); N.value = shown(v); R.value = toPos(clamp(v, o.min, o.max)); };
+  R.addEventListener('input', () => { const v = +(+fromPos(+R.value)).toPrecision(4); o.set(v); N.value = shown(v); after(o); });
+  N.addEventListener('change', () => { let v = parseFloat(String(N.value).replace(',', '.')); if (!isFinite(v)) { o.sync(); return; } v = clamp(v, o.hmin ?? o.min, o.hmax ?? o.max); o.set(v); o.sync(); after(o); });
+  pairs.push(o);
+}
+function syncFix() {
+  $('fixU').textContent = uLab();
+  if (st.yfix && st.yfix.u === st.units) { $('fixLo').value = shown(st.yfix.lo); $('fixHi').value = shown(st.yfix.hi); }
+}
+function after(o) { if (o.fluid) { st.fluid = 'custom'; $('fluid').value = 'custom'; } infoLabels(); changed(); }
+function infoLabels() {
+  $('qInfo').textContent = '· ' + fmt(st.Q * 3600, 3) + ' m³/h';
+  $('nuInfo').textContent = st.ideal ? 'Desconsiderada (fluido ideal).' : 'ν = μ/ρ = ' + fmtSci(st.mu / st.rho) + ' m²/s';
+}
+function syncUI() {
+  for (const o of pairs) o.sync();
+  document.querySelector(`input[name=mode][value=${st.mode}]`).checked = true;
+  document.querySelector(`input[name=units][value=${st.units}]`).checked = true;
+  $('grpQ').classList.toggle('hide', st.mode !== 'Q'); $('grpH').classList.toggle('hide', st.mode !== 'H');
+  $('entr').value = st.entr; $('fluid').value = FLUIDS.some(f => f.id === st.fluid) ? st.fluid : 'custom';
+  $('ideal').checked = st.ideal; $('muCtl').style.opacity = st.ideal ? 0.45 : 1;
+  $('pvNum').value = st.pv == null ? '' : shown(st.pv / 1000);
+  $('mat').value = MATERIALS.some(m => m.id === st.mat) ? st.mat : 'custom'; $('epsNum').value = shown(st.eps * 1000);
+  $('fMode').value = st.fMode; $('fManCtl').classList.toggle('hide', st.fMode !== 'manual');
+  for (const [id, k] of Object.entries(VIEWS)) $(id).checked = !!st.view[k];
+  $('vFix').checked = !!st.view.fix; $('fixCtl').classList.toggle('hide', !st.view.fix);
+  $('vZero').disabled = !!st.view.fix; $('vZero').parentElement.style.opacity = st.view.fix ? 0.45 : 1;
+  syncFix();
+  $('speed').value = st.speed;
+  infoLabels();
+}
+const VIEWS = { vPart: 'part', vStream: 'stream', vProf: 'prof', vPiezo: 'piezo', vRead: 'read', vHGL: 'hgl', vEGL: 'egl', vDyn: 'dyn', vCmp: 'cmp', vZero: 'zero' };
+function initSide() {
+  $('fluid').innerHTML = FLUIDS.map(f => `<option value="${f.id}">${esc(f.nm)}</option>`).join('') + '<option value="custom">Personalizado</option>';
+  $('mat').innerHTML = MATERIALS.map(m => `<option value="${m.id}">${esc(m.nm)} · ε = ${shown(m.eps * 1000)} mm</option>`).join('') + '<option value="custom">Personalizado</option>';
+  $('entr').innerHTML = Object.entries(ENTRANCES).map(([k, e]) => `<option value="${k}">${esc(e.nm)} (K = ${shown(e.K)})</option>`).join('');
+  $('preset').innerHTML = PRESETS.map(p => `<option value="${p.id}">${esc(p.nm)}</option>`).join('');
+  bindPair('qRange', 'qNum', { get: () => st.Q * 1000, set: v => st.Q = v / 1000, min: 0.01, max: 200, log: true, hmin: 1e-4, hmax: 1e4 });
+  bindPair('pinRange', 'pinNum', { get: () => st.pin / 1000, set: v => st.pin = v * 1000, min: 0, max: 1000, hmin: -101, hmax: 1e5 });
+  bindPair('hRange', 'hNum', { get: () => st.Htank, set: v => st.Htank = v, min: 0.2, max: 80, hmin: 0.05, hmax: 2000 });
+  bindPair('rhoRange', 'rhoNum', { get: () => st.rho, set: v => st.rho = v, min: 0.5, max: 20000, log: true, hmin: 0.05, hmax: 30000, fluid: true });
+  bindPair('muRange', 'muNum', { get: () => st.mu * 1000, set: v => st.mu = v / 1000, min: 0.005, max: 20000, log: true, hmin: 1e-4, hmax: 1e6, fluid: true });
+  bindPair('dRange', 'dNum', { get: () => st.D * 1000, set: v => st.D = v / 1000, min: 10, max: 250, hmin: 1, hmax: 3000 });
+  bindPair('fRange', 'fNum', { get: () => st.fMan, set: v => st.fMan = v, min: 0.005, max: 0.12, hmin: 0, hmax: 1 });
+  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { st.mode = r.value; probe.u = clamp(probe.u, 0.02, 0.98); syncUI(); changed(); }));
+  document.querySelectorAll('input[name=units]').forEach(r => r.addEventListener('change', () => {
+    st.units = r.value;
+    if (st.yfix && st.yfix.u !== st.units) { const f = st.units === 'm' ? 1000 / (st.rho * g) : st.rho * g / 1000; st.yfix = { lo: +(st.yfix.lo * f).toPrecision(4), hi: +(st.yfix.hi * f).toPrecision(4), u: st.units }; }
+    syncFix(); changed();
+  }));
+  $('vFix').addEventListener('change', e => {
+    st.view.fix = e.target.checked;
+    if (st.view.fix && isFinite(Lay.ylo)) st.yfix = { lo: +Lay.ylo.toPrecision(4), hi: +Lay.yhi.toPrecision(4), u: st.units };
+    syncUI(); changed();
+  });
+  const fixIn = () => {
+    const lo = parseFloat(String($('fixLo').value).replace(',', '.')), hi = parseFloat(String($('fixHi').value).replace(',', '.'));
+    if (isFinite(lo) && isFinite(hi) && hi > lo) st.yfix = { lo, hi, u: st.units };
+    syncFix(); changed();
+  };
+  $('fixLo').addEventListener('change', fixIn); $('fixHi').addEventListener('change', fixIn);
+  $('fixNow').addEventListener('click', () => { st.view.fix = false; chartScale(); st.view.fix = true; st.yfix = { lo: +Lay.ylo.toPrecision(4), hi: +Lay.yhi.toPrecision(4), u: st.units }; syncUI(); changed(); });
+  $('entr').addEventListener('change', e => { st.entr = e.target.value; changed(); });
+  $('fluid').addEventListener('change', e => { if (e.target.value !== 'custom') setFluid(e.target.value); else st.fluid = 'custom'; syncUI(); changed(); });
+  $('ideal').addEventListener('change', e => { st.ideal = e.target.checked; syncUI(); changed(); });
+  $('pvNum').addEventListener('change', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); st.pv = isFinite(v) && v >= 0 ? v * 1000 : null; if (FLUIDS.some(f => f.id === st.fluid)) { st.fluid = 'custom'; $('fluid').value = 'custom'; } changed(); });
+  $('mat').addEventListener('change', e => { const m = MATERIALS.find(q => q.id === e.target.value); st.mat = e.target.value; if (m) st.eps = m.eps; syncUI(); changed(); });
+  $('epsNum').addEventListener('change', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isFinite(v) && v >= 0) { st.eps = v / 1000; st.mat = 'custom'; } syncUI(); changed(); });
+  $('fMode').addEventListener('change', e => { st.fMode = e.target.value; syncUI(); changed(); });
+  for (const [id, k] of Object.entries(VIEWS)) $(id).addEventListener('change', e => { st.view[k] = e.target.checked; changed(); });
+  $('speed').addEventListener('input', e => { st.speed = +e.target.value; saveSoon(); });
+  $('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Continuar' : 'Pausar'; });
+  $('btnLoad').addEventListener('click', () => { applyPreset($('preset').value); syncUI(); renderSel(); changed(); });
+  $('btnReset').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (e) { } reset(); syncUI(); renderSel(); changed(); });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Delete') && sel != null && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) removeComp(sel);
+  });
+}
+
+// ---------- laço principal ----------
+function rebuild() {
+  recompute(); doLayout(); drawStatic();
+  renderMetrics(); renderAlerts(); renderChips(); renderTable(); renderSelResults(); updateProbe();
+  if ($('reFollow').checked) { reFill(); reCalc(); }
+}
+let lastT = performance.now(), lastW = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (dirty) { dirty = false; try { rebuild(); } catch (err) { console.error(err); } }
+  if (!paused) { tNow += dt; stepParts(dt); }
+  drawFrame();
+  requestAnimationFrame(loop);
+}
+const ro = new ResizeObserver(() => { const w = cwrap.clientWidth; if (Math.abs(w - lastW) > 1) { lastW = w; dirty = true; } });
+ro.observe(cwrap);
+const mo = new MutationObserver(() => { readColors(); dirty = true; reCalc(); });
+mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); dirty = true; });
+const roM = new ResizeObserver(() => reCalc()); roM.observe($('moody'));
+
+addEventListener('pagehide', save);
+readColors();
+if (!load()) reset();
+buildPalette(); initSide(); syncUI(); renderLegend(); renderSel();
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { paused = true; $('pause').textContent = 'Continuar'; }
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

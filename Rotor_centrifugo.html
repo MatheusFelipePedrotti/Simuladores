@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotor centrífugo por dentro v1.0</title>
+<meta name="claude:search" content="Simulador animado de uma bomba centrífuga em corte, com o rotor girando dentro da voluta e partículas de fluido. Mostra o campo de pressão estática e de velocidade, os referenciais fixo e girando com o rotor, triângulos de velocidade, as forças sobre uma partícula (centrífuga, Coriolis, pressão e pá) e o balanço de energia da equação de Euler. Material didático de operações unitárias, bombas e turbomáquinas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#121316,#eceef0);--mute:light-dark(#62666e,#9ca0a8);--panel:light-dark(#f7f7f8,#1c1e21);--line:light-dark(#c8cacf,#34373c);--acc:light-dark(#ff4f00,#ff6a26);--cc:light-dark(#2563eb,#6b9bff);--cw:light-dark(#db2777,#f472b6);--cp:light-dark(#0e7490,#22b8cf);--cco:light-dark(#7c3aed,#a78bfa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.4vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:500;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);letter-spacing:-.01em}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:10px}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:.45em 0;max-width:70ch}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:10px}
+.tag{font-size:14px;color:var(--mute);margin:0 0 8px}
+.lead{font-size:clamp(17px,1.7vw,20px);margin-top:12px;max-width:64ch}
+.lead b{color:var(--acc);font-weight:700}
+</style>
+<header class="band top"><div class="wrap">
+<p class="tag">Operações Unitárias I · Bombas · simulador v1.0</p>
+<h1>Rotor centrífugo por dentro</h1>
+<p class="lead" id="lead">Do trabalho que o rotor entrega ao fluido, cerca de 61 % já vira pressão dentro do próprio rotor. O resto sai como velocidade, que a voluta e o bocal de recalque transformam em pressão.</p>
+</div></header>
+
+<style>
+.stage{padding-top:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(16px,2.4vw,32px);align-items:start}
+@media(max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+#cv{display:block;width:100%;aspect-ratio:1/1;background:var(--panel);border-radius:8px;cursor:crosshair;touch-action:manipulation}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.cbar{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:4px 12px;align-items:center;margin-top:10px;font-size:14px}
+#cbG{height:14px;border-radius:3px}
+#cbK{grid-column:2;display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.ctl fieldset{border:0;margin:0 0 14px;padding:0}
+.ctl legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.seg label{display:flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:15px;background:var(--panel)}
+.seg input:checked+label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+label,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sl{margin-bottom:8px}
+.sl label{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}
+.sl output{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}
+.chk{display:grid;gap:0;margin:6px 0 12px}
+.chk label{display:flex;gap:10px;align-items:center;min-height:38px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+.read{margin-top:16px;padding:12px 14px;background:var(--panel);border-radius:8px;font-size:15px}
+.read table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:6px}
+.read td{padding:2px 0}.read td+td{text-align:right}
+.warn{color:var(--acc);font-size:14px;margin:8px 0 0}
+</style>
+<section class="band stage"><div class="wrap grid">
+<div>
+<canvas id="cv" aria-label="Corte animado da bomba centrífuga: rotor, voluta, bocal de recalque e partículas de fluido"></canvas>
+<div class="cbar"><span id="cbT">p − p₁ (kPa)</span><div id="cbG"></div><div id="cbK"></div></div>
+<p class="hint">Clique numa partícula para segui-la. O rotor gira em câmera lenta, e as partículas andam na mesma escala de tempo.</p>
+</div>
+<aside class="ctl">
+<fieldset><legend>Cor do fluido</legend><div class="seg">
+<input type="radio" name="fld" id="f-p" value="p" checked><label for="f-p">Pressão</label>
+<input type="radio" name="fld" id="f-c" value="c"><label for="f-c">Velocidade absoluta c</label>
+<input type="radio" name="fld" id="f-w" value="w"><label for="f-w">Velocidade relativa w</label>
+<input type="radio" name="fld" id="f-n" value="n"><label for="f-n">Sem cor</label>
+</div></fieldset>
+<fieldset><legend>Referencial</legend><div class="seg">
+<input type="radio" name="frm" id="m-a" value="abs" checked><label for="m-a">Fixo (carcaça)</label>
+<input type="radio" name="frm" id="m-r" value="rel"><label for="m-r">Girando com o rotor</label>
+</div></fieldset>
+<div class="sl"><label for="s-n">Rotação <output id="o-n">1750 rpm</output></label><input type="range" id="s-n" min="900" max="3500" step="50" value="1750"></div>
+<div class="sl"><label for="s-q">Vazão <output id="o-q">100 m³/h</output></label><input type="range" id="s-q" min="20" max="160" step="5" value="100"></div>
+<div class="sl"><label for="s-b">Ângulo de saída da pá β₂ <output id="o-b">25°</output></label><input type="range" id="s-b" min="15" max="90" step="1" value="25"></div>
+<div class="sl"><label for="s-s">Câmera lenta <output id="o-s">1/60</output></label><input type="range" id="s-s" min="20" max="200" step="10" value="60"></div>
+<div class="chk">
+<label><input type="checkbox" id="c-p" checked>Partículas e trajetórias</label>
+<label><input type="checkbox" id="c-t" checked>Triângulos de velocidade na pá</label>
+<label><input type="checkbox" id="c-l" checked>Diferença de pressão entre as faces da pá</label>
+<label><input type="checkbox" id="c-f" checked>Forças na partícula destacada</label>
+</div>
+<div class="btns"><button id="b-play" class="pri" type="button">Pausar</button><button id="b-reset" type="button">Valores do exemplo</button></div>
+<div class="read" id="read"><b>Partícula destacada</b></div>
+</aside>
+</div></section>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(18px,3vw,40px)}
+#fbd{display:block;width:100%;height:330px;background:var(--panel);border-radius:8px}
+#tri{display:block;width:100%;height:260px;background:var(--panel);border-radius:8px}
+.leg{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:15px;font-variant-numeric:tabular-nums}
+.leg li{display:flex;gap:10px;align-items:center}
+.leg i{width:16px;height:4px;border-radius:2px;flex:none}
+.leg span{margin-left:auto;color:var(--mute);text-align:right}
+.note{font-size:15px;min-height:4.6em}
+</style>
+<section class="band"><div class="wrap cols">
+<div>
+<h2>Forças sobre a partícula destacada</h2>
+<p class="note mute" id="fbdN">Escolha uma partícula no corte da bomba.</p>
+<canvas id="fbd" aria-label="Diagrama de forças sobre a partícula destacada"></canvas>
+<p class="hint">Para cima é para fora (raio crescente), para a direita é o sentido do giro. Forças por unidade de massa.</p>
+<ul class="leg" id="fbdL"></ul>
+</div>
+<div>
+<h2>Triângulos de velocidade</h2>
+<p class="note mute">A velocidade absoluta é a soma vetorial c = u + w. A velocidade periférica u = ωr cresce com o raio, enquanto w acompanha a pá. Os dois triângulos estão na mesma escala.</p>
+<div id="triW"><canvas id="tri" aria-label="Triângulos de velocidade na entrada e na saída do rotor"></canvas></div>
+<p class="hint">β é o ângulo entre w e a direção tangencial e α é o ângulo entre c e u. Sem pré-rotação na entrada, c₁ é radial (α₁ = 90°).</p>
+</div>
+</div></section>
+
+<style>
+#prof{display:block;width:100%;height:440px}
+#prof text{font-family:Geist,system-ui,sans-serif}
+</style>
+<section class="band"><div class="wrap">
+<h2>Pressão e velocidades ao longo do caminho</h2>
+<p class="mute">Valores da linha média, do olho do rotor até o tubo de recalque. O ponto laranja é a partícula destacada.</p>
+<svg id="prof" role="img" aria-label="Gráfico da pressão estática e das velocidades u, w e c ao longo do caminho do fluido"></svg>
+</div></section>
+
+<style>
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:8px 0 24px}
+.kp div{background:var(--panel);border-radius:8px;padding:12px 14px}
+.kp b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.kp span{font-size:14px;color:var(--mute)}
+.bars{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr) minmax(0,12em);gap:6px 16px;align-items:center}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}}
+.row .lab b{display:block;font-weight:500}.row .lab span{font-size:14px;color:var(--mute)}
+.trk{height:22px;background:var(--panel);border-radius:4px;overflow:hidden}
+.trk i{display:block;height:100%;border-radius:4px}
+.trk i.neg{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.5) 5px 9px)}
+.num{font-size:15px;font-variant-numeric:tabular-nums}.num b{font-weight:700}
+.eq{font-size:clamp(15px,1.7vw,19px);margin-top:22px;padding:14px 16px;background:var(--panel);border-radius:8px;overflow-x:auto;white-space:nowrap}
+.eq p{max-width:none;margin:.2em 0}
+</style>
+<section class="band"><div class="wrap">
+<h2>Para onde vai o trabalho que o rotor entrega</h2>
+<div class="kp" id="kp"></div>
+<div class="bars" id="bars"></div>
+<div class="eq"><p>g·H = u₂·c<sub>u2</sub> − u₁·c<sub>u1</sub> = (u₂² − u₁²)/2 + (w₁² − w₂²)/2 + (c₂² − c₁²)/2</p></div>
+<p id="shut" class="mute" style="margin-top:14px"></p>
+</div></section>
+
+<style>
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 32px;margin-top:8px}
+.ex p{font-size:16px}
+.model{font-size:14px;color:var(--mute);margin-top:26px;max-width:90ch}
+</style>
+<section class="band"><div class="wrap">
+<h2>Onde a pressão nasce</h2>
+<div class="ex">
+<div><h3>Duas velocidades ao mesmo tempo</h3><p>Quem olha da carcaça vê a partícula descrever uma espiral e ganhar velocidade (c). Quem gira junto com o rotor vê a mesma partícula deslizar pelo canal entre as pás, cada vez mais devagar (w). As duas se ligam por c = u + w, com u = ωr. Troque o referencial na animação para ver as duas.</p></div>
+<div><h3>O giro cria a pressão</h3><p>Para seguir uma trajetória curva, o fluido precisa de uma força apontando para o centro. Dentro de um líquido essa força só pode vir da pressão: o fluido de fora empurra mais do que o de dentro. Por isso a pressão cresce com o raio, como a água que sobe pelas paredes de um balde girando. Vista de dentro do rotor, é a força centrífuga (ω²r por unidade de massa) que esse aumento de pressão equilibra. A parcela vale (u₂² − u₁²)/2 e aparece até com a válvula fechada.</p></div>
+<div><h3>O canal alarga e o fluido freia em relação à pá</h3><p>A seção entre as pás cresce com o raio, então a velocidade relativa w cai. No referencial do rotor vale p/ρ + w²/2 − u²/2 = constante, e essa frenagem também vira pressão, (w₁² − w₂²)/2. Note que, ao mesmo tempo, a velocidade absoluta c aumenta, porque u = ωr cresce e o fluido é arrastado pela pá.</p></div>
+<div><h3>A pá é quem entrega a energia</h3><p>A face da pá que vai na frente (face de pressão) fica com pressão maior que a face de trás (face de sucção). Essa diferença empurra o fluido para fora e no sentido do giro, aumenta c<sub>u</sub> e exige torque do eixo. O balanço de momento angular dá a equação de Euler, g·H = u₂c<sub>u2</sub> − u₁c<sub>u1</sub>.</p></div>
+<div><h3>Depois do rotor não há mais pá</h3><p>Sem torque, o fluido conserva r·c<sub>u</sub>. A velocidade cai à medida que o raio aumenta na voluta e a seção aumenta no bocal difusor. O que saiu do rotor como energia cinética, (c₂² − c<sub>rec</sub>²)/2, vira pressão pelo Bernoulli comum, sem trabalho novo.</p></div>
+</div>
+<p class="model">Modelo ideal de linha média: número infinito de pás (sem escorregamento), sem perdas, sem pré-rotação na entrada e voluta de vórtice livre. Rotor do exemplo: D₁ = 100 mm, D₂ = 250 mm, b₁ = 30 mm, b₂ = 16 mm, 6 pás com β₁ = 18° na entrada, recalque DN 80. Fora do ponto de projeto, a incidência na entrada e o descasamento com a voluta não entram no cálculo. A diferença de pressão entre as faces da pá vem do torque, ρQ·d(r·c<sub>u</sub>)/dr, e aparece de forma esquemática. Numa bomba real a altura fica bem abaixo da altura de Euler, por causa do escorregamento e das perdas.</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const TAU=2*Math.PI,PI=Math.PI;
+const G={D1:.1,D2:.25,b1:.03,b2:.016,Z:6,beta1:18,rh:.022,Dd:.08,Ld:.13,rho:1000,g:9.81,tb:.0045,tw:.012,yEnd:.31};
+const r1=G.D1/2,r2=G.D2/2,r3=1.07*r2,Rth=1.5*r2,KAP=Math.log(Rth/r3),PB=TAU/G.Z,re0=G.rh+.005,rmth=(r3+Rth)/2;
+const Rv=v=>r3*Math.exp(KAP*v/TAU);
+const xout=y=>y<=0?Rth:y<G.Ld?Rth+(r3+G.Dd-Rth)*y/G.Ld:r3+G.Dd;
+const sm=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+const cl=(x,a,b)=>x<a?a:x>b?b:x;
+const md=a=>((a%TAU)+TAU)%TAU;
+const fmt=(x,d=1)=>(Math.abs(x)<.5*Math.pow(10,-d)?0:x).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const DEF={n:1750,Q:100,b2:25,slow:60};
+const S=Object.assign({},DEF,{field:'p',frame:'abs',parts:true,tri:true,load:true,force:true,play:!matchMedia('(prefers-reduced-motion: reduce)').matches,track:null});
+const PAL={
+ light:{panel:'#f7f7f8',ink:'#121316',mute:'#62666e',metal:'#4a4e55',edge:'rgba(0,0,0,.5)',blade:'#25282d',hub:'#363a40',fl:[206,224,235],acc:'#ff4f00',cc:'#2563eb',cw:'#db2777',cp:'#0e7490',cco:'#7c3aed',halo:'rgba(247,247,248,.9)',trn:'rgba(20,22,26,.35)'},
+ dark:{panel:'#1c1e21',ink:'#eceef0',mute:'#9ca0a8',metal:'#585e66',edge:'rgba(0,0,0,.6)',blade:'#c3c8cf',hub:'#8d939c',fl:[46,64,76],acc:'#ff6a26',cc:'#6b9bff',cw:'#f472b6',cp:'#22b8cf',cco:'#a78bfa',halo:'rgba(28,30,33,.9)',trn:'rgba(236,238,240,.35)'}};
+let C=PAL.light;
+const isDark=()=>{const t=document.documentElement.getAttribute('data-theme');return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;};
+function pal(){C=isDark()?PAL.dark:PAL.light;}
+
+/* mapas de cor */
+const CM={p:[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]],v:[[11,4,5],[56,42,84],[57,93,156],[52,151,169],[96,206,172],[222,245,229]]};
+function lut(st){const L=new Uint8Array(768);for(let i=0;i<256;i++){const t=i/255*(st.length-1),k=Math.min(st.length-2,Math.floor(t)),q=t-k;for(let j=0;j<3;j++)L[i*3+j]=Math.round(st[k][j]*(1-q)+st[k+1][j]*q);}return L;}
+const LUT={p:lut(CM.p),v:lut(CM.v)};
+
+/* modelo de linha média */
+let M=null;
+function build(){
+ const w=TAU*S.n/60,Q=S.Q/3600,rho=G.rho,u1=w*r1,u2=w*r2;
+ const b=r=>G.b1+(G.b2-G.b1)*(cl(r,r1,r2)-r1)/(r2-r1);
+ const cm=r=>Q/(TAU*r*b(r));
+ const B1=G.beta1*PI/180,B2=S.b2*PI/180;
+ const bg=r=>B1+(B2-B1)*(cl(r,r1,r2)-r1)/(r2-r1);
+ const cm1=cm(r1),cm2=cm(r2),c1=cm1,w1=Math.hypot(u1,cm1);
+ const wm=r=>{const l=sm((r-r1)/(.25*(r2-r1)));return (1-l)*Math.hypot(w*r,cm(r))+l*cm(r)/Math.sin(bg(r));};
+ const wu=r=>{const a=wm(r),m=cm(r);return Math.sqrt(Math.max(0,a*a-m*m));};
+ const cu=r=>w*r-wu(r);
+ const pr=r=>rho*((w*w*r*r-u1*u1)/2+(w1*w1-wm(r)**2)/2);
+ const w2=wm(r2),cu2=cu(r2),c2=Math.hypot(cm2,cu2),p2=pr(r2);
+ const cd=Q/(PI*G.Dd**2/4);
+ const cfv=r=>c2*r2/r,pv=r=>p2+rho*(c2*c2-cfv(r)**2)/2;
+ const cn=(xi,y)=>{const l=sm(y/G.Ld);return (1-l)*cfv(r3+xi*(Rth-r3))+l*cd;};
+ const pn=(xi,y)=>p2+rho*(c2*c2-cn(xi,y)**2)/2;
+ const NB=301,tb=new Float64Array(NB),f=r=>1/(r*Math.tan(bg(r)));
+ for(let i=1;i<NB;i++){const ra=r1+(r2-r1)*(i-1)/(NB-1),rb=r1+(r2-r1)*i/(NB-1);tb[i]=tb[i-1]-(f(ra)+f(rb))/2*(rb-ra);}
+ const thB=r=>{const t=cl((r-r1)/(r2-r1),0,1)*(NB-1),i=Math.min(NB-2,Math.floor(t)),q=t-i;return tb[i]*(1-q)+tb[i+1]*q;};
+ const dpl=r=>{const h=2e-4,ra=Math.max(r1,r-h),rb=Math.min(r2,r+h);return rho*Q*((rb*cu(rb)-ra*cu(ra))/(rb-ra))/(G.Z*b(r)*r)*Math.sin(PI*cl((r-r1)/(r2-r1),0,1));};
+ const E={cf:(u2*u2-u1*u1)/2,rel:(w1*w1-w2*w2)/2,kin:(c2*c2-c1*c1)/2,vol:(c2*c2-cd*cd)/2,out:(cd*cd-c1*c1)/2,eu:u2*cu2};
+ const pd=p2+rho*(c2*c2-cd*cd)/2;
+ let pmin=0,pmax=Math.max(pd,p2),wmax=w1;
+ for(let i=0;i<=200;i++){const r=r1+(r2-r1)*i/200,pp=pr(r),dd=S.load?Math.abs(dpl(r))/2:0;pmin=Math.min(pmin,pp-dd);pmax=Math.max(pmax,pp+dd);wmax=Math.max(wmax,wm(r));}
+ M={w,Q,u1,u2,b,cm,bg,cm1,cm2,c1,w1,w2,wm,wu,cu,cu2,c2,pr,p2,cd,cfv,pv,cn,pn,pd,thB,dpl,E,R:(E.cf+E.rel)/E.eu,pmin,pmax,cmax:Math.max(c2,cd,c1),wmax};
+ /* contorno da pá */
+ const N=40,Lp=[],Rp=[];
+ for(let i=0;i<=N;i++){const r=r1+(r2-r1)*i/N,th=thB(r),x=r*Math.cos(th),y=r*Math.sin(th);
+  const ra=Math.max(r1,r-1e-4),rb=Math.min(r2,r+1e-4),ta=thB(ra),tb2=thB(rb);
+  let tx=rb*Math.cos(tb2)-ra*Math.cos(ta),ty=rb*Math.sin(tb2)-ra*Math.sin(ta);const l=Math.hypot(tx,ty);tx/=l;ty/=l;
+  const tt=G.tb/2*Math.min(1,Math.sqrt((r-r1)/.006+.06));
+  Lp.push([x-ty*tt,y+tx*tt]);Rp.push([x+ty*tt,y-tx*tt]);}
+ M.blade=Lp.concat(Rp.reverse());
+}
+
+/* contorno externo da carcaça (coordenadas matemáticas, giro anti-horário positivo) */
+const SIL=(()=>{const t=G.tw,P=[];let a=.01,bb=1.5;
+ for(let i=0;i<60;i++){const m=(a+bb)/2;if((Rv(m)+t)*Math.cos(m)>r3-t)a=m;else bb=m;}
+ const vm=(a+bb)/2;P.push([r3-t,G.yEnd],[r3-t,(Rv(vm)+t)*Math.sin(vm)]);
+ for(let i=0;i<=160;i++){const v=vm+(TAU-vm)*i/160,R=Rv(v)+t;P.push([R*Math.cos(v),R*Math.sin(v)]);}
+ for(let i=0;i<=20;i++){const y=G.Ld*i/20;P.push([xout(y)+t,y]);}
+ P.push([r3+G.Dd+t,G.yEnd]);return P;})();
+const FLG=[[r3-G.tw-.012,G.Ld+.012],[r3+G.Dd+G.tw+.012,G.Ld+.012],[r3+G.Dd+G.tw+.012,G.Ld+.026],[r3-G.tw-.012,G.Ld+.026]];
+const VOL=(()=>{const P=[];for(let i=0;i<=160;i++){const v=TAU*i/160,R=Rv(v);P.push([R*Math.cos(v),R*Math.sin(v)]);}for(let i=1;i<=20;i++){const y=G.yEnd*i/20;P.push([xout(y),y]);}return P;})();
+
+/* tela principal: a imagem é espelhada para o rotor girar no sentido horário */
+const cv=$('cv'),ctx=cv.getContext('2d');
+const VC=[.012,.005],VH=.228;
+let K=1,E0=0,F0=0,dpr=1,cssW=600,Om=0;
+function size(){dpr=Math.min(2,window.devicePixelRatio||1);cssW=cv.clientWidth||600;cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssW*dpr);K=cv.width/(2*VH);E0=cv.width/2+K*VC[0];F0=cv.height/2+K*VC[1];}
+const rot=(x,y,a)=>{if(!a)return [x,y];const c=Math.cos(a),s=Math.sin(a);return [x*c-y*s,x*s+y*c];};
+const T=(x,y,a)=>{const q=rot(x,y,a);return [E0-K*q[0],F0-K*q[1]];};
+function dImg(img,x0,y0,D,a){const c=Math.cos(a),s=Math.sin(a),A11=-K*c,A12=K*s,A21=-K*s,A22=-K*c;
+ ctx.setTransform(A11*D,A21*D,-A12*D,-A22*D,A11*x0+A12*y0+E0,A21*x0+A22*y0+F0);ctx.drawImage(img,0,0);ctx.setTransform(1,0,0,1,0,0);}
+function poly(c,pts,a,fill,stroke,lw){c.beginPath();pts.forEach((q,i)=>{const p=T(q[0],q[1],a);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]);});c.closePath();if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=(lw||1)*dpr;c.stroke();}}
+function arrow(c,x0,y0,x1,y1,col,lw,dash,halo){
+ const L=Math.hypot(x1-x0,y1-y0);if(L<1.5)return;
+ const ux=(x1-x0)/L,uy=(y1-y0)/L,h=Math.min(11*dpr,L*.45),hw=h*.5,bx=x1-ux*h,by=y1-uy*h;
+ const head=()=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(bx-uy*hw,by+ux*hw);c.lineTo(bx+uy*hw,by-ux*hw);c.closePath();};
+ c.lineCap='round';c.lineJoin='round';c.setLineDash([]);
+ if(halo){c.strokeStyle=halo;c.lineWidth=lw+3.5*dpr;c.beginPath();c.moveTo(x0,y0);c.lineTo(bx,by);c.stroke();head();c.stroke();}
+ c.strokeStyle=col;c.lineWidth=lw;if(dash)c.setLineDash([6*dpr,4*dpr]);c.beginPath();c.moveTo(x0,y0);c.lineTo(bx+ux,by+uy);c.stroke();c.setLineDash([]);
+ c.fillStyle=col;head();c.fill();}
+function text(c,t,x,y,col,al,bl,sz,wt){c.font=`${wt||500} ${(sz||13)*dpr}px Geist,system-ui,sans-serif`;c.textAlign=al||'center';c.textBaseline=bl||'middle';c.lineJoin='round';c.strokeStyle=C.halo;c.lineWidth=3.5*dpr;c.strokeText(t,x,y);c.fillStyle=col;c.fillText(t,x,y);}
+
+/* campos (imagens fora da tela) */
+const imp=document.createElement('canvas'),vol=document.createElement('canvas');
+const VB={x0:-.205,y0:.24,x1:.235,y1:-.205};
+let iD=1,vD=1,fieldDirty=true,dirty=false;
+function genField(){
+ const res=Math.max(200,cssW/(2*VH)),mode=S.field,L=mode==='p'?LUT.p:LUT.v,rho=G.rho;
+ const lo=mode==='p'?M.pmin:0,hi=mode==='p'?M.pmax:mode==='c'?M.cmax:M.wmax,sp=(hi-lo)||1;
+ const put=(d,o,val)=>{const u=Math.round(cl((val-lo)/sp,0,1)*255)*3;d[o]=L[u];d[o+1]=L[u+1];d[o+2]=L[u+2];d[o+3]=255;};
+ const neu=(d,o)=>{d[o]=C.fl[0];d[o+1]=C.fl[1];d[o+2]=C.fl[2];d[o+3]=255;};
+ const iN=Math.ceil(2*r2*res);iD=2*r2/iN;imp.width=imp.height=iN;
+ const ic=imp.getContext('2d'),id=ic.createImageData(iN,iN),d=id.data;
+ const NT=500,TP=new Float64Array(NT+1),TC=new Float64Array(NT+1),TW=new Float64Array(NT+1),TL=new Float64Array(NT+1),TB=new Float64Array(NT+1);
+ for(let i=0;i<=NT;i++){const r=r2*i/NT;if(r<r1){TC[i]=M.cm1;TW[i]=Math.hypot(M.w*r,M.cm1);}else{TP[i]=M.pr(r);TC[i]=Math.hypot(M.cm(r),M.cu(r));TW[i]=M.wm(r);TL[i]=S.load?M.dpl(r):0;TB[i]=M.thB(r);}}
+ for(let j=0;j<iN;j++){const y=r2-(j+.5)*iD;for(let i=0;i<iN;i++){const x=-r2+(i+.5)*iD,r=Math.hypot(x,y),o=(j*iN+i)*4;
+  if(r>r2+iD){d[o+3]=0;continue;}
+  if(mode==='n'){neu(d,o);continue;}
+  const t=Math.min(NT,r/r2*NT),k=Math.min(NT-1,Math.floor(t)),q=t-k;let val;
+  if(mode==='p'){val=TP[k]*(1-q)+TP[k+1]*q;if(r>=r1&&S.load){const th=TB[k]*(1-q)+TB[k+1]*q;let s=(Math.atan2(y,x)-th)/PB;s-=Math.floor(s);val+=(TL[k]*(1-q)+TL[k+1]*q)*(.5-s);}}
+  else if(mode==='c')val=TC[k]*(1-q)+TC[k+1]*q;else val=TW[k]*(1-q)+TW[k+1]*q;
+  put(d,o,val);}}
+ ic.putImageData(id,0,0);
+ const vw=Math.ceil((VB.x1-VB.x0)*res),vh=Math.ceil((VB.y0-VB.y1)*res);vD=1/res;vol.width=vw;vol.height=vh;
+ const vc=vol.getContext('2d'),vd=vc.createImageData(vw,vh),e=vd.data;
+ for(let j=0;j<vh;j++){const y=VB.y0-(j+.5)*vD;for(let i=0;i<vw;i++){const x=VB.x0+(i+.5)*vD,r=Math.hypot(x,y),o=(j*vw+i)*4;
+  if(r<=r2){e[o+3]=0;continue;}
+  let c=-1;
+  if(y>=0&&y<=G.yEnd&&x>=r3&&x<=xout(y)){const xi=(x-r3)/(xout(y)-r3);c=y<G.Ld?M.cn(xi,y):M.cd;}
+  else{const v=md(Math.atan2(y,x));if(r<=Rv(v))c=M.cfv(r);}
+  if(c<0){e[o+3]=0;continue;}
+  if(mode==='n'||mode==='w'){neu(e,o);continue;}
+  put(e,o,mode==='p'?M.p2+rho*(M.c2*M.c2-c*c)/2:c);}}
+ vc.putImageData(vd,0,0);
+}
+
+/* partículas */
+const NP=240;let P=[];
+function spawn(){return {z:0,r:re0+Math.random()*.004,th:Math.random()*TAU,k:0,s:.5,v0:0,v:0,xi:.5,y:0,dead:false,t1:[],t2:[]};}
+function adv(p,dt,om){
+ let rem=dt;
+ while(rem>1e-12&&!p.dead){const h=Math.min(rem,3e-4);rem-=h;
+  if(p.z===0){p.r+=M.cm1*h;if(p.r>=r1){const q=(md(p.th-om)-M.thB(r1))/PB,k=Math.floor(q);p.k=k;p.s=cl(q-k,.14,.86);p.z=1;p.r=r1;}}
+  else if(p.z===1){p.r+=M.cm(p.r)*h;if(p.r>=r2){p.r=r2;p.v0=md(M.thB(r2)+(p.k+p.s)*PB+om);p.v=p.v0;p.z=2;}}
+  else if(p.z===2){p.v+=Math.max(M.cu2,.2*M.u2)*r2/(p.r*p.r)*h;if(p.v>=TAU){p.z=3;p.xi=cl((p.r-r3)/(Rth-r3),.06,.94);p.y=0;}else{const e=p.v>1e-9?(p.v-p.v0)/p.v:0;p.r=r2+e*(Rv(p.v)-r2);}}
+  else{p.y+=(p.y<G.Ld?M.cn(p.xi,p.y):M.cd)*h;if(p.y>.26)p.dead=true;}
+ }
+}
+function pos(p){
+ if(p.z===0)return [p.r*Math.cos(p.th),p.r*Math.sin(p.th)];
+ if(p.z===1){const a=M.thB(p.r)+(p.k+p.s)*PB+Om;return [p.r*Math.cos(a),p.r*Math.sin(a)];}
+ if(p.z===2)return [p.r*Math.cos(p.v),p.r*Math.sin(p.v)];
+ return [r3+p.xi*(xout(Math.min(p.y,G.Ld))-r3),p.y];
+}
+function dpos(p){const q=pos(p);return S.frame==='rel'?rot(q[0],q[1],-Om):q;}
+function scr(p){const q=dpos(p);return T(q[0],q[1],0);}
+function prewarm(){
+ let tot=0;for(let i=0;i<30;i++){const p=spawn();let t=0;while(!p.dead&&t<3){adv(p,.002,Math.random()*TAU);t+=.002;}tot+=t;}
+ const Tm=tot/30;P=[];
+ for(let i=0;i<NP;i++){const p=spawn(),age=Math.random()*Tm;let t=-age;while(t<0&&!p.dead){const h=Math.min(.002,-t);adv(p,h,md(Om+M.w*t));t+=h;}P.push(p.dead?spawn():p);}
+ pickTrack();
+}
+function pickTrack(){let b=null;for(const p of P)if(p.z===0&&(!b||p.r<b.r))b=p;S.track=b||P[0];}
+function rec(){const c=Math.cos(-Om),s=Math.sin(-Om);for(const p of P){const q=pos(p);p.t1.push(q);p.t2.push([q[0]*c-q[1]*s,q[0]*s+q[1]*c]);if(p.t1.length>16){p.t1.shift();p.t2.shift();}}}
+function pstate(p){
+ if(p.z===0){const r=p.r;return {z:0,r,u:M.w*r,w:Math.hypot(M.w*r,M.cm1),c:M.cm1,p:0};}
+ if(p.z===1){const r=p.r;let pp=M.pr(r);if(S.load)pp+=M.dpl(r)*(.5-p.s);return {z:1,r,u:M.w*r,w:M.wm(r),c:Math.hypot(M.cm(r),M.cu(r)),p:pp};}
+ if(p.z===2){const r=p.r;return {z:2,r,c:M.cfv(r),p:M.pv(r)};}
+ const c=p.y<G.Ld?M.cn(p.xi,p.y):M.cd;return {z:3,c,p:M.p2+G.rho*(M.c2*M.c2-c*c)/2};
+}
+
+/* forças por unidade de massa, em componentes locais [radial para fora, sentido do giro] */
+function forceSet(p){
+ if(!p)return null;
+ const rel=S.frame==='rel',om=M.w;
+ const L={cf:'Centrífuga (ω²r)',co:'Coriolis (2ωw)',p:'Pressão do fluido em volta',b:'Empurrão da pá',a:'Resultante (= aceleração)'};
+ if(p.z===0)return {mode:'rad',note:'A partícula ainda está no olho do rotor, chegando do tubo de sucção perpendicular à tela. Antes das pás quase não há força no plano do rotor. Ela já vai entrar num canal.',items:[]};
+ if(p.z===1){
+  const r=p.r,h=2e-4,ra=Math.max(r1,r-h),rb=Math.min(r2,r+h),dr=rb-ra;
+  const wr=M.cm(r),wt=-M.wu(r),dwr=(M.cm(rb)-M.cm(ra))/dr,dwt=(M.wu(ra)-M.wu(rb))/dr;
+  const ar=wr*dwr-wt*wt/r,at=wr*dwt+wr*wt/r;
+  const Fcf=[om*om*r,0],Fco=[2*om*wt,-2*om*wr],Fp=[-(M.pr(rb)-M.pr(ra))/dr/G.rho,0];
+  const Fb=[ar-Fcf[0]-Fco[0]-Fp[0],at-Fcf[1]-Fco[1]-Fp[1]];
+  if(!rel)return {mode:'rad',blade:[wr,wt],note:'Referencial fixo: só agem forças de pressão. A pá empurra o fluido para fora e para a frente, e o fluido em volta empurra para dentro. A resultante aponta para dentro, o que curva a trajetória, e para a frente, o que acelera o fluido no sentido do giro.',
+   vel:{lab:'c',col:C.cc,v:[wr,M.cu(r)]},items:[{lab:L.b,s:'pá',col:C.ink,v:Fb},{lab:L.p,s:'pressão',col:C.cp,v:Fp},{lab:L.a,s:'resultante',col:C.ink,dash:1,v:[ar-2*om*wt-om*om*r,at+2*om*wr]}]};
+  return {mode:'rad',blade:[wr,wt],note:'Referencial do rotor: aparecem a força centrífuga e a de Coriolis. Boa parte da centrífuga é equilibrada pela pressão do fluido em volta, e é por isso que a pressão cresce com o raio. A resultante é pequena, porque a partícula só freia devagar ao longo do canal.',
+   vel:{lab:'w',col:C.cw,v:[wr,wt]},items:[{lab:L.cf,s:'centrífuga',col:C.acc,v:Fcf},{lab:L.co,s:'Coriolis',col:C.cco,v:Fco},{lab:L.p,s:'pressão',col:C.cp,v:Fp},{lab:L.b,s:'pá',col:C.ink,v:Fb},{lab:L.a,s:'resultante',col:C.ink,dash:1,v:[ar,at]}]};
+ }
+ const pre=rel?'Fora do rotor as forças aparecem no referencial fixo. ':'';
+ if(p.z===2){const r=p.r,f=r2/r,cr=M.cm2*f,cu=M.cu2*f;
+  return {mode:'rad',note:pre+'Na voluta não há pá. A única força é a da pressão, que aponta para o centro e curva a trajetória. Sem força no sentido do giro, r·cu se conserva: o raio cresce, a velocidade cai e a pressão sobe.',
+   vel:{lab:'c',col:C.cc,v:[cr,cu]},items:[{lab:L.p,s:'pressão',col:C.cp,v:[-(cr*cr+cu*cu)/r,0]}]};}
+ if(p.y>=G.Ld)return {mode:'flow',note:pre+'No tubo de recalque a seção é constante. A velocidade não muda e não sobra força resultante (o modelo não tem atrito).',vel:{lab:'c',col:C.cc,v:[M.cd,0]},items:[]};
+ const y=p.y,h=1e-3,ya=Math.max(0,y-h),yb=Math.min(G.Ld,y+h),c=M.cn(p.xi,y),dc=(M.cn(p.xi,yb)-M.cn(p.xi,ya))/(yb-ya);
+ return {mode:'flow',note:pre+'No bocal difusor a seção aumenta e o fluido desacelera. A pressão cresce no sentido do escoamento, e a força de pressão aponta contra ele.',vel:{lab:'c',col:C.cc,v:[c,0]},items:[{lab:L.p,s:'pressão',col:C.cp,v:[c*dc,0]}]};
+}
+
+/* desenho principal */
+function draw(){
+ const c=ctx,W=cv.width,H=cv.height,rel=S.frame==='rel',Oc=rel?-Om:0,Oi=rel?0:Om;
+ c.setTransform(1,0,0,1,0,0);c.fillStyle=C.panel;c.fillRect(0,0,W,H);
+ poly(c,SIL,Oc,C.metal,C.edge,1);
+ poly(c,FLG,Oc,C.metal,C.edge,1);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ dImg(vol,VB.x0,VB.y0,vD,Oc);
+ c.beginPath();VOL.forEach((q,i)=>{const p=T(q[0],q[1],Oc);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]);});
+ let p=T(r3,0,Oc);c.moveTo(p[0],p[1]);p=T(r3,G.yEnd,Oc);c.lineTo(p[0],p[1]);
+ c.strokeStyle=C.edge;c.lineWidth=1.2*dpr;c.stroke();
+ const o=T(0,0,0);
+ c.save();c.beginPath();c.arc(o[0],o[1],K*r2,0,TAU);c.clip();dImg(imp,-r2,r2,iD,Oi);c.restore();
+ c.beginPath();c.arc(o[0],o[1],K*r2,0,TAU);c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1*dpr;c.stroke();
+ c.setLineDash([3*dpr,4*dpr]);c.beginPath();c.arc(o[0],o[1],K*r1,0,TAU);c.strokeStyle='rgba(255,255,255,.55)';c.stroke();c.setLineDash([]);
+ for(let k=0;k<G.Z;k++)poly(c,M.blade,Oi+k*PB,C.blade,C.edge,1);
+ c.beginPath();c.arc(o[0],o[1],K*G.rh,0,TAU);c.fillStyle=C.hub;c.fill();c.strokeStyle=C.edge;c.lineWidth=dpr;c.stroke();
+ c.beginPath();c.arc(o[0],o[1],K*.012,0,TAU);c.fillStyle=C.metal;c.fill();
+ poly(c,[[.0095,-.0022],[.0138,-.0022],[.0138,.0022],[.0095,.0022]],Oi,C.hub);
+ if(S.load&&S.field==='p'){const rm=r1+.55*(r2-r1),tb=M.thB(rm);
+  for(let k=0;k<G.Z;k++){const a=tb+k*PB+Oi,q1=T(rm*Math.cos(a+.1*PB),rm*Math.sin(a+.1*PB),0),q2=T(rm*Math.cos(a-.1*PB),rm*Math.sin(a-.1*PB),0);
+   text(c,'+',q1[0],q1[1],C.ink,'center','middle',16,700);text(c,'−',q2[0],q2[1],C.ink,'center','middle',16,700);}}
+ /* rótulos */
+ const lab=(x,y,t,a)=>{const q=T(x,y,a);text(c,t,q[0],q[1],C.ink,'center','middle',13,500);};
+ lab(.151*Math.cos(5.25),.151*Math.sin(5.25),'voluta',Oc);
+ lab(r3+.03,-.016,'lingueta',Oc);
+ lab(r3+.038,.075,'bocal difusor',Oc);
+ lab(r3+.04,.2,'recalque',Oc);
+ lab(0,-.036,'olho do rotor',0);
+ /* indicador de giro */
+ if(!rel){const R=.0172,a0=3.5,a1=5.3;c.beginPath();for(let i=0;i<=24;i++){const a=a0+(a1-a0)*i/24,q=T(R*Math.cos(a),R*Math.sin(a),0);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.strokeStyle=C.acc;c.lineWidth=2.5*dpr;c.stroke();
+  const e1=T(R*Math.cos(a1-.25),R*Math.sin(a1-.25),0),e2=T(R*Math.cos(a1),R*Math.sin(a1),0);arrow(c,e1[0],e1[1],e2[0],e2[1],C.acc,2.5*dpr);const q=T(-.002,.028,0);text(c,'ω',q[0],q[1],C.acc,'center','middle',15,700);}
+ else{const R=.207,a0=4.7,a1=3.9;c.beginPath();for(let i=0;i<=30;i++){const a=a0+(a1-a0)*i/30,q=T(R*Math.cos(a),R*Math.sin(a),0);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}c.strokeStyle=C.acc;c.lineWidth=2.5*dpr;c.stroke();
+  const e1=T(R*Math.cos(a1+.12),R*Math.sin(a1+.12),0),e2=T(R*Math.cos(a1),R*Math.sin(a1),0);arrow(c,e1[0],e1[1],e2[0],e2[1],C.acc,2.5*dpr);const q=T(R*Math.cos(4.3)*.9,R*Math.sin(4.3)*.9,0);text(c,'a carcaça gira para trás',q[0],q[1],C.acc,'center','middle',13,600);}
+ /* partículas */
+ if(S.parts){
+  c.beginPath();
+  for(const pp of P){const tr=rel?pp.t2:pp.t1;if(tr.length<2)continue;let q=T(tr[0][0],tr[0][1],0);c.moveTo(q[0],q[1]);for(let i=1;i<tr.length;i++){q=T(tr[i][0],tr[i][1],0);c.lineTo(q[0],q[1]);}q=scr(pp);c.lineTo(q[0],q[1]);}
+  c.strokeStyle=S.field==='n'?C.trn:'rgba(255,255,255,.45)';c.lineWidth=1.1*dpr;c.stroke();
+  const rr=2.1*dpr;c.beginPath();for(const pp of P){const q=scr(pp);c.moveTo(q[0]+rr,q[1]);c.arc(q[0],q[1],rr,0,TAU);}
+  c.fillStyle=S.field==='n'?C.ink:'#fff';c.fill();c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=.8*dpr;c.stroke();
+ }
+ /* triângulos de velocidade na pá 0 */
+ if(S.tri){const sc=.068/Math.max(M.u2,M.c2,M.w1,1);
+  const tri=(r,cmv,wuv,uv,n)=>{const a=M.thB(r)+Oi,er=[Math.cos(a),Math.sin(a)],et=[-Math.sin(a),Math.cos(a)];
+   const P0=[r*er[0],r*er[1]],Wv=[(cmv*er[0]-wuv*et[0])*sc,(cmv*er[1]-wuv*et[1])*sc],Uv=[uv*et[0]*sc,uv*et[1]*sc];
+   const A=T(P0[0],P0[1],0),B=T(P0[0]+Wv[0],P0[1]+Wv[1],0),Cc=T(P0[0]+Wv[0]+Uv[0],P0[1]+Wv[1]+Uv[1],0);
+   arrow(c,A[0],A[1],B[0],B[1],C.cw,2.4*dpr,0,C.halo);arrow(c,B[0],B[1],Cc[0],Cc[1],C.mute,2.2*dpr,0,C.halo);arrow(c,A[0],A[1],Cc[0],Cc[1],C.cc,2.6*dpr,0,C.halo);
+   const m=(X,Y,t)=>[X[0]+(Y[0]-X[0])*t,X[1]+(Y[1]-X[1])*t];
+   let q=m(A,B,.5);const nx=-(B[1]-A[1]),ny=B[0]-A[0],nl=Math.hypot(nx,ny)||1;q=[q[0]+nx/nl*13*dpr,q[1]+ny/nl*13*dpr];text(c,'w'+n,q[0],q[1],C.cw,'center','middle',13,700);
+   q=m(B,Cc,.38);const mx=-(Cc[1]-B[1]),my=Cc[0]-B[0],ml=Math.hypot(mx,my)||1;q=[q[0]+mx/ml*15*dpr,q[1]+my/ml*15*dpr];text(c,'u'+n,q[0],q[1],C.mute,'center','middle',13,700);
+   q=m(A,Cc,.68);q=[q[0]-mx/ml*15*dpr,q[1]-my/ml*15*dpr];text(c,'c'+n,q[0],q[1],C.cc,'center','middle',13,700);};
+  tri(r1,M.cm1,M.u1,M.u1,'₁');tri(r2,M.cm2,M.wu(r2),M.u2,'₂');}
+ /* partícula destacada e forças */
+ const tp=S.track;
+ if(tp){const q=scr(tp);
+  if(S.force){const F=forceSet(tp);if(F&&F.items.length){const mx=Math.max(...F.items.map(it=>Math.hypot(it.v[0],it.v[1])))||1,sc=.052/mx;
+   const d=dpos(tp),a=Math.atan2(d[1],d[0]);
+   for(const it of F.items){let wx,wy;
+    if(F.mode==='flow'){const v=rot(0,it.v[0],rel?-Om:0);wx=v[0];wy=v[1];}
+    else{wx=it.v[0]*Math.cos(a)-it.v[1]*Math.sin(a);wy=it.v[0]*Math.sin(a)+it.v[1]*Math.cos(a);}
+    const X=q[0]-K*wx*sc,Y=q[1]-K*wy*sc;arrow(c,q[0],q[1],X,Y,it.col,2.6*dpr,it.dash,C.halo);
+    if(Math.hypot(X-q[0],Y-q[1])>14*dpr){const ux=(X-q[0]),uy=(Y-q[1]),l=Math.hypot(ux,uy);text(c,it.s,X+ux/l*12*dpr,Y+uy/l*12*dpr,it.col,'center','middle',12,600);}}}}
+  c.beginPath();c.arc(q[0],q[1],7.5*dpr,0,TAU);c.strokeStyle=C.halo;c.lineWidth=5*dpr;c.stroke();c.strokeStyle=C.acc;c.lineWidth=2.6*dpr;c.stroke();
+  c.beginPath();c.arc(q[0],q[1],3.2*dpr,0,TAU);c.fillStyle=C.acc;c.fill();}
+ text(c,(rel?'Referencial do rotor':'Referencial fixo')+' · câmera lenta 1/'+S.slow+(S.play?'':' · pausado'),12*dpr,16*dpr,C.mute,'left','middle',13,500);
+}
+
+/* diagrama de forças */
+const fb=$('fbd'),fctx=fb.getContext('2d');let fbW=0,fbH=0;
+function sizeFBD(){fbW=fb.clientWidth;fbH=fb.clientHeight;fb.width=Math.round(fbW*dpr);fb.height=Math.round(fbH*dpr);}
+let lastNote='',lastLeg='';
+function drawFBD(){
+ const c=fctx,W=fb.width,H=fb.height;if(!W)return;
+ c.setTransform(1,0,0,1,0,0);c.fillStyle=C.panel;c.fillRect(0,0,W,H);
+ const F=forceSet(S.track);
+ const note=F?F.note:'Escolha uma partícula no corte da bomba.';if(note!==lastNote){$('fbdN').textContent=note;lastNote=note;}
+ if(!F)return;
+ const cx=W/2,cy=H*.5,mn=Math.min(W,H);
+ c.setLineDash([4*dpr,5*dpr]);c.strokeStyle=C.mute;c.lineWidth=1*dpr;c.beginPath();c.moveTo(cx,cy);c.lineTo(cx,H-8*dpr);c.stroke();c.setLineDash([]);
+ if(F.mode==='flow'){text(c,'sentido do escoamento ↑',cx+10*dpr,18*dpr,C.mute,'left','middle',13);}
+ else{text(c,'centro do rotor ↓',cx+8*dpr,H-16*dpr,C.mute,'left','middle',13);text(c,'sentido do giro →',W-10*dpr,18*dpr,C.mute,'right','middle',13);}
+ if(F.blade){const b=F.blade,l=Math.hypot(b[0],b[1]),ux=b[1]/l,uy=-b[0]/l,L=mn*.46;c.strokeStyle=C.mute;c.lineWidth=5*dpr;c.globalAlpha=.25;c.beginPath();c.moveTo(cx-ux*L,cy-uy*L);c.lineTo(cx+ux*L,cy+uy*L);c.stroke();c.globalAlpha=1;
+  text(c,'direção da pá',cx-ux*L*.82,cy-uy*L*.82+14*dpr,C.mute,'center','middle',12);}
+ const loc=v=>[v[1],-v[0]];
+ if(F.vel){const v=loc(F.vel.v),l=Math.hypot(v[0],v[1])||1,L=mn*.2;arrow(c,cx,cy,cx+v[0]/l*L,cy+v[1]/l*L,F.vel.col,1.6*dpr,0,C.halo);text(c,F.vel.lab,cx+v[0]/l*(L+12*dpr),cy+v[1]/l*(L+12*dpr),F.vel.col,'center','middle',14,700);}
+ const mx=Math.max(1e-9,...F.items.map(it=>Math.hypot(it.v[0],it.v[1]))),s=mn*.38/mx;
+ for(const it of F.items){const v=loc(it.v),X=cx+v[0]*s,Y=cy+v[1]*s;arrow(c,cx,cy,X,Y,it.col,3*dpr,it.dash,C.halo);
+  const l=Math.hypot(v[0],v[1]);if(l*s>10*dpr){const ux=v[0]/l,uy=v[1]/l;text(c,it.s,X+ux*16*dpr,Y+uy*14*dpr,it.col,ux>.3?'left':ux<-.3?'right':'center','middle',13,600);}}
+ c.beginPath();c.arc(cx,cy,6*dpr,0,TAU);c.fillStyle=C.acc;c.fill();c.strokeStyle=C.halo;c.lineWidth=2*dpr;c.stroke();
+ const leg=F.items.map(it=>{const m=Math.hypot(it.v[0],it.v[1]);return `<li><i style="background:${it.col}"></i>${it.lab}<span>${fmt(m,0)} m/s² · ${fmt(m/G.g,0)} g</span></li>`;}).join('');
+ if(leg!==lastLeg){$('fbdL').innerHTML=leg;lastLeg=leg;}
+}
+
+/* triângulos de velocidade (painel) */
+const tc=$('tri');let triW=0;
+function drawTri(force){
+ const W=tc.clientWidth;if(!W||(!force&&W===triW))return;triW=W;
+ const c=tc.getContext('2d'),pad=20,s=(W-2*pad-70)/Math.max(M.u2,1);
+ const deg=x=>fmt(x*180/PI,1)+'°';
+ const rows=[{n:'₁',t:'Entrada das pás (r₁)',u:M.u1,cm:M.cm1,cu:0,w:M.w1,cc:M.c1,b:Math.atan2(M.cm1,M.u1),a:PI/2,x:' · pá a '+G.beta1+'°'},
+  {n:'₂',t:'Saída do rotor (r₂)',u:M.u2,cm:M.cm2,cu:M.cu2,w:M.w2,cc:M.c2,b:Math.atan2(M.cm2,M.u2-M.cu2),a:Math.atan2(M.cm2,M.cu2),x:''}];
+ let H=8;rows.forEach(q=>{q.y0=H+34;q.oy=q.y0+q.cm*s+8;H=q.oy+40;});
+ tc.style.height=H+'px';tc.width=Math.round(W*dpr);tc.height=Math.round(H*dpr);
+ c.setTransform(1,0,0,1,0,0);c.fillStyle=C.panel;c.fillRect(0,0,tc.width,tc.height);
+ const d=v=>v*dpr;
+ for(const q of rows){const ox=pad+40,oy=q.oy,U=[ox+q.u*s,oy],Cc=[ox+q.cu*s,oy-q.cm*s];
+  text(c,q.t,d(pad),d(q.y0-20),C.ink,'left','middle',14,600);
+  arrow(c,d(ox),d(oy),d(U[0]),d(U[1]),C.mute,2.4*dpr,0,C.halo);
+  arrow(c,d(U[0]),d(U[1]),d(Cc[0]),d(Cc[1]),C.cw,2.4*dpr,0,C.halo);
+  arrow(c,d(ox),d(oy),d(Cc[0]),d(Cc[1]),C.cc,2.6*dpr,0,C.halo);
+  c.strokeStyle=C.ink;c.lineWidth=dpr;c.beginPath();c.arc(d(U[0]),d(U[1]),d(26),-PI,-PI+q.b,false);c.stroke();
+  c.beginPath();c.arc(d(ox),d(oy),d(30),-q.a,0,false);c.stroke();
+  text(c,`u${q.n} = ${fmt(q.u,1)} m/s`,d((ox+U[0])/2),d(oy+16),C.mute,'center','middle',13,600);
+  text(c,`w${q.n} = ${fmt(q.w,1)} m/s`,d((U[0]+Cc[0])/2+8),d((U[1]+Cc[1])/2-12),C.cw,'left','middle',13,600);
+  text(c,`c${q.n} = ${fmt(q.cc,1)} m/s`,d((ox+Cc[0])/2-8),d((oy+Cc[1])/2-12),C.cc,'right','middle',13,600);
+  text(c,`β${q.n} = ${deg(q.b)}${q.x}`,d(U[0]-30),d(oy-12),C.ink,'right','bottom',13,500);
+  text(c,`α${q.n} = ${deg(q.a)}`,d(ox+36),d(oy-6),C.ink,'left','bottom',13,500);}
+}
+
+/* perfil ao longo do caminho */
+let PR=null;
+function ticks(lo,hi,n){const st0=(hi-lo)/n,m=Math.pow(10,Math.floor(Math.log10(st0))),e=st0/m,st=(e<1.5?1:e<3?2:e<7?5:10)*m,a=[];for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)a.push(Math.abs(v)<1e-9?0:v);return a;}
+function drawProf(){
+ const svg=$('prof'),W=Math.max(320,svg.clientWidth||700),H=440;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const L=58,Rg=16,T1=26,H1=150,T2=T1+H1+60,H2=150,X=t=>L+t*(W-L-Rg);
+ const pts=[];
+ for(let i=0;i<=12;i++){const r=re0+(r1-re0)*i/12;pts.push({t:.08*i/12,p:0,c:M.cm1,w:Math.hypot(M.w*r,M.cm1),u:M.w*r});}
+ for(let i=0;i<=80;i++){const r=r1+(r2-r1)*i/80;pts.push({t:.08+.42*i/80,p:M.pr(r),c:Math.hypot(M.cm(r),M.cu(r)),w:M.wm(r),u:M.w*r});}
+ for(let i=1;i<=40;i++){const r=r2+(rmth-r2)*i/40;pts.push({t:.5+.25*i/40,p:M.pv(r),c:M.cfv(r)});}
+ for(let i=1;i<=40;i++){const y=G.Ld*i/40;pts.push({t:.75+.25*i/40,p:M.pn(.5,y),c:M.cn(.5,y)});}
+ const pk=pts.map(q=>q.p/1000),plo=Math.min(0,...pk),phi=Math.max(...pk)*1.08||1;
+ const vhi=Math.max(...pts.map(q=>Math.max(q.c,q.w||0,q.u||0)))*1.1;
+ const Yp=v=>T1+H1-(v-plo)/(phi-plo)*H1,Yv=v=>T2+H2-v/vhi*H2;
+ const path=(arr,f,Y)=>'M'+arr.map(q=>X(q.t).toFixed(1)+','+Y(f(q)).toFixed(1)).join('L');
+ let s='';
+ const zs=[[0,.08,'olho'],[.08,.5,'rotor'],[.5,.75,'voluta'],[.75,1,'bocal difusor']];
+ zs.forEach((z,i)=>{s+=`<rect x="${X(z[0])}" y="${T1-18}" width="${X(z[1])-X(z[0])}" height="${T2+H2-T1+18}" fill="var(--line)" opacity="${i%2?.16:.34}"/>`;s+=`<text x="${(X(z[0])+X(z[1]))/2}" y="${T1-5}" text-anchor="middle" font-size="13" fill="var(--mute)">${i===0&&X(z[1])-X(z[0])<44?'':z[2]}</text>`;});
+ for(const v of ticks(plo,phi,4)){s+=`<line x1="${L}" x2="${W-Rg}" y1="${Yp(v)}" y2="${Yp(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Yp(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v,0)}</text>`;}
+ for(const v of ticks(0,vhi,4)){s+=`<line x1="${L}" x2="${W-Rg}" y1="${Yv(v)}" y2="${Yv(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Yv(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v,0)}</text>`;}
+ s+=`<text x="${L}" y="${T1+H1+20}" font-size="13" fill="var(--ink)">pressão estática p − p₁ (kPa)</text>`;
+ s+=`<text x="${L}" y="${T2-8}" font-size="13" fill="var(--ink)">velocidade (m/s)</text>`;
+ s+=`<path d="${path(pts,q=>q.p/1000,Yp)}" fill="none" stroke="var(--ink)" stroke-width="2.6"/>`;
+ const rot_=pts.filter(q=>q.t<=.5001);
+ s+=`<path d="${path(rot_,q=>q.u,Yv)}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>`;
+ s+=`<path d="${path(rot_,q=>q.w,Yv)}" fill="none" stroke="var(--cw)" stroke-width="2.4"/>`;
+ s+=`<path d="${path(pts,q=>q.c,Yv)}" fill="none" stroke="var(--cc)" stroke-width="2.6"/>`;
+ const e=rot_[rot_.length-1],ec=pts[pts.length-1];
+ s+=`<text x="${X(.5)-6}" y="${Yv(e.u)-7}" text-anchor="end" font-size="13" fill="var(--mute)">u = ωr</text>`;
+ s+=`<text x="${X(.5)-6}" y="${Yv(e.w)-7}" text-anchor="end" font-size="13" fill="var(--cw)">w (relativa)</text>`;
+ s+=`<text x="${X(1)-4}" y="${Yv(ec.c)-8}" text-anchor="end" font-size="13" fill="var(--cc)">c (absoluta)</text>`;
+ [[.08,'r₁'],[.5,'r₂'],[.75,'garganta']].forEach(b=>{s+=`<text x="${X(b[0])}" y="${T2+H2+18}" text-anchor="middle" font-size="12" fill="var(--mute)">${b[1]}</text>`;});
+ s+=`<text x="${X(1)}" y="${T2+H2+18}" text-anchor="end" font-size="12" fill="var(--mute)">recalque</text>`;
+ s+=`<line id="mkL" y1="${T1-18}" y2="${T2+H2}" stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="3 4"/><circle id="mkP" r="5.5" fill="var(--acc)" stroke="var(--panel)" stroke-width="2"/><circle id="mkW" r="5" fill="var(--cw)" stroke="var(--panel)" stroke-width="2"/><circle id="mkC" r="5.5" fill="var(--acc)" stroke="var(--panel)" stroke-width="2"/>`;
+ svg.innerHTML=s;PR={X,Yp,Yv,mkL:$('mkL'),mkP:$('mkP'),mkC:$('mkC'),mkW:$('mkW')};
+}
+function ptT(p){if(p.z===0)return .08*cl((p.r-re0)/(r1-re0),0,1);if(p.z===1)return .08+.42*(p.r-r1)/(r2-r1);if(p.z===2)return .5+.25*cl((p.v-p.v0)/Math.max(1e-6,TAU-p.v0),0,1);return .75+.25*Math.min(1,p.y/G.Ld);}
+function updMk(){if(!PR||!S.track)return;const p=S.track,st=pstate(p),x=PR.X(ptT(p)).toFixed(1);
+ PR.mkL.setAttribute('x1',x);PR.mkL.setAttribute('x2',x);PR.mkP.setAttribute('cx',x);PR.mkP.setAttribute('cy',PR.Yp(st.p/1000).toFixed(1));
+ PR.mkC.setAttribute('cx',x);PR.mkC.setAttribute('cy',PR.Yv(st.c).toFixed(1));
+ if(st.w!=null){PR.mkW.setAttribute('cx',x);PR.mkW.setAttribute('cy',PR.Yv(st.w).toFixed(1));PR.mkW.setAttribute('visibility','visible');}else PR.mkW.setAttribute('visibility','hidden');}
+
+/* leitura, energia, barra de cores */
+const ZN=['olho do rotor','rotor (entre as pás)','voluta','bocal difusor'];
+function updRead(){const p=S.track;if(!p)return;const st=pstate(p),zn=p.z===3&&p.y>=G.Ld?'tubo de recalque':ZN[p.z];
+ const rows=[['Zona',zn]];if(st.r!=null)rows.push(['Raio',fmt(st.r*1000,0)+' mm']);if(st.u!=null)rows.push(['u = ωr',fmt(st.u,1)+' m/s']);if(st.w!=null)rows.push(['w (relativa)',fmt(st.w,1)+' m/s']);
+ rows.push(['c (absoluta)',fmt(st.c,1)+' m/s'],['p − p₁',fmt(st.p/1000,0)+' kPa']);
+ let h=`<b>Partícula destacada</b><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+ if(M.cu2<.3*M.u2)h+=`<p class="warn">Vazão alta para esta rotação e este β₂. O rotor quase não empurra o fluido no sentido do giro (c<sub>u2</sub> pequeno) e a altura cai muito.</p>`;
+ $('read').innerHTML=h;}
+function renderEnergy(){
+ const E=M.E,g=G.g,rho=G.rho,ok=E.eu>1;
+ $('kp').innerHTML=[[fmt(E.eu/g,1)+' m','altura teórica de Euler'],[fmt(M.p2/1000,0)+' kPa','p₂ − p₁, ganho de pressão no rotor'],[fmt(M.pd/1000,0)+' kPa','p no recalque − p₁'],[ok?fmt(M.R,2):'–','grau de reação, parcela do rotor']].map(k=>`<div><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+ const rows=[{t:'Rotor: efeito centrífugo',f:'(u₂² − u₁²)/2',e:E.cf,col:'var(--acc)'},{t:'Rotor: frenagem relativa no canal',f:'(w₁² − w₂²)/2',e:E.rel,col:'var(--cw)'},{t:'Voluta e bocal: velocidade vira pressão',f:'(c₂² − c_rec²)/2',e:E.vol,col:'var(--cc)'},{t:'Segue como velocidade no recalque',f:'(c_rec² − c₁²)/2',e:E.out,col:'var(--mute)'}];
+ const mx=Math.max(...rows.map(r=>Math.abs(r.e)))||1;
+ $('bars').innerHTML=rows.map(r=>`<div class="row"><div class="lab"><b>${r.t}</b><span>${r.f}</span></div><div class="trk"><i class="${r.e<0?'neg':''}" style="width:${(Math.abs(r.e)/mx*100).toFixed(1)}%;background-color:${r.col}"></i></div><div class="num">${fmt(rho*r.e/1000,0)} kPa · ${fmt(r.e/g,1)} m · <b>${ok?fmt(100*r.e/E.eu,0)+' %':'–'}</b></div></div>`).join('');
+ $('shut').textContent=`Com a válvula fechada (Q → 0), o fluido no rotor gira junto com as pás, como num balde girando. Só o efeito centrífugo atua, e a pressão sobe cerca de ${fmt(rho*E.cf/1000,0)} kPa entre r₁ e r₂ nesta rotação.`;
+ const lead=$('lead');
+ if(!ok){lead.textContent='Com esta combinação de rotação, vazão e β₂ o rotor quase não entrega energia ao fluido. Aumente a rotação, reduza a vazão ou aumente β₂.';return;}
+ const a=100*(E.cf+E.rel)/E.eu,b=100*E.vol/E.eu,cc=100*E.out/E.eu;
+ lead.innerHTML=`Do trabalho que o rotor entrega ao fluido, <b>${fmt(a,0)} %</b> já vira pressão dentro do próprio rotor e <b>${fmt(b,0)} %</b> sai como velocidade, que a voluta e o bocal de recalque transformam em pressão. Os ${fmt(cc,0)} % restantes seguem como velocidade no tubo de recalque.`;
+}
+function cbar(){const m=S.field,t=$('cbT'),g=$('cbG'),k=$('cbK');
+ if(m==='n'){t.textContent='Sem cor';g.style.background=`rgb(${C.fl.join(',')})`;k.innerHTML='';return;}
+ const st=m==='p'?CM.p:CM.v;g.style.background=`linear-gradient(90deg,${st.map((q,i)=>`rgb(${q.join(',')}) ${(i/(st.length-1)*100).toFixed(0)}%`).join(',')})`;
+ const lo=m==='p'?M.pmin/1000:0,hi=m==='p'?M.pmax/1000:m==='c'?M.cmax:M.wmax;
+ t.textContent=m==='p'?'p − p₁ (kPa)':m==='c'?'|c| (m/s)':'|w| (m/s), só no rotor';
+ k.innerHTML=[0,.25,.5,.75,1].map(f=>`<span>${fmt(lo+(hi-lo)*f,0)}</span>`).join('');}
+
+/* controles */
+const SL=[['s-n','n','o-n',v=>v+' rpm'],['s-q','Q','o-q',v=>v+' m³/h'],['s-b','b2','o-b',v=>v+'°'],['s-s','slow','o-s',v=>'1/'+v]];
+for(const [id,k,o,f] of SL){const el=$(id);el.addEventListener('input',()=>{S[k]=+el.value;$(o).textContent=f(S[k]);if(k!=='slow')dirty=true;});}
+document.querySelectorAll('input[name=fld]').forEach(el=>el.addEventListener('change',()=>{S.field=el.value;fieldDirty=true;cbar();}));
+document.querySelectorAll('input[name=frm]').forEach(el=>el.addEventListener('change',()=>{S.frame=el.value;lastLeg='';}));
+[['c-p','parts'],['c-t','tri'],['c-l','load'],['c-f','force']].forEach(([id,k])=>{const el=$(id);el.addEventListener('change',()=>{S[k]=el.checked;if(k==='load')dirty=true;});});
+const bp=$('b-play');const setPlay=()=>{bp.textContent=S.play?'Pausar':'Continuar';};
+bp.addEventListener('click',()=>{S.play=!S.play;setPlay();});
+$('b-reset').addEventListener('click',()=>{for(const [id,k,o,f] of SL){S[k]=DEF[k];$(id).value=DEF[k];$(o).textContent=f(DEF[k]);}dirty=true;});
+cv.addEventListener('click',e=>{const b=cv.getBoundingClientRect(),X=(e.clientX-b.left)*dpr,Y=(e.clientY-b.top)*dpr;let best=null,bd=(26*dpr)**2;for(const p of P){const q=scr(p),dd=(q[0]-X)**2+(q[1]-Y)**2;if(dd<bd){bd=dd;best=p;}}if(best){S.track=best;lastLeg='';}});
+function rebuild(){build();fieldDirty=true;cbar();drawProf();renderEnergy();drawTri(true);}
+const roC=new ResizeObserver(()=>{size();fieldDirty=true;});roC.observe(cv);
+const roF=new ResizeObserver(()=>sizeFBD());roF.observe(fb);
+const roT=new ResizeObserver(()=>drawTri(false));roT.observe($('triW'));
+const roP=new ResizeObserver(()=>drawProf());roP.observe($('prof'));
+const moT=new MutationObserver(()=>{pal();fieldDirty=true;cbar();drawTri(true);lastLeg='';});moT.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{pal();fieldDirty=true;cbar();drawTri(true);lastLeg='';});
+
+/* laço */
+let last=performance.now(),acc=0,fc=0;
+function loop(now){
+ const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+ if(dirty){dirty=false;rebuild();}
+ if(fieldDirty){fieldDirty=false;genField();}
+ if(S.play){const h=dt/S.slow;Om=md(Om+M.w*h);for(let i=0;i<P.length;i++){const p=P[i];adv(p,h,Om);if(p.dead){const n=spawn();P[i]=n;if(S.track===p){S.track=n;lastLeg='';}}}acc+=dt;if(acc>.05){acc=0;rec();}}
+ draw();drawFBD();updMk();if(++fc%8===0)updRead();
+ requestAnimationFrame(loop);
+}
+pal();build();size();sizeFBD();genField();fieldDirty=false;prewarm();cbar();drawProf();renderEnergy();drawTri(true);setPlay();updRead();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
