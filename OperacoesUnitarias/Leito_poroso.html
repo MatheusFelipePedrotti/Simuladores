@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de leito poroso</title>
+<meta name="claude:search" content="Simulador de escoamento em leito poroso para Operações Unitárias I. Coluna recheada em 3D com piezômetros, equação de Ergun, Kozeny-Carman e Burke-Plummer, início da fluidização, permeâmetro virtual para obter k e c e os exercícios resolvidos com dados editáveis.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* mesmo visual dos simuladores de bombas, agitação, peneiramento, moagem e decantação: azul de pintura industrial, faixa azul de resultados com números em laranja neon, Barlow */
+:root{color-scheme:light dark;--tabh:50px;--bg:light-dark(#ffffff,#0e1318);--ink:light-dark(#14181d,#e6ebf0);--mut:light-dark(#55606c,#9ba7b4);--pan:light-dark(#f2f4f6,#161d25);--rule:light-dark(#d5dbe1,#2b3541);--paint:light-dark(#1d5fa6,#3d82cf);--s1:light-dark(#1f6fd1,#4a95ec);--s2:light-dark(#e0662a,#ee7a3c);--s3:light-dark(#00a383,#16b996);--hot:light-dark(#c2185b,#f06292);--band:light-dark(#133e6e,#0d2846);--neon:#ff9d1f;--view:light-dark(#e9eff4,#121a22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+h1,h2,h3,.num{font-family:"Barlow Semi Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+.band{padding:18px max(3vw,16px)}.wrap{max-width:1320px;margin:0 auto;width:100%}
+.appbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--rule);height:var(--tabh);padding:0 max(3vw,16px)}
+.appbar .in{max-width:1320px;margin:0 auto;height:100%;display:flex;align-items:stretch;gap:18px}
+.appbar h1{margin:0;align-self:center;font-size:19px;line-height:1.1;font-weight:700;white-space:nowrap}
+.appbar h1 small{font:500 13px Barlow,sans-serif;color:var(--mut);margin-left:6px}
+.tabs{display:flex;gap:2px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.tabs button{border:0;background:none;padding:0 12px;cursor:pointer;font:600 15px "Barlow Semi Condensed",Barlow,sans-serif;color:var(--mut);border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--paint);border-bottom-color:var(--paint)}
+.tabs button:focus-visible{outline:2px solid var(--s1);outline-offset:-4px}
+@media(max-width:980px){.appbar h1 small{display:none}}
+@media(max-width:760px){:root{--tabh:0px}.appbar{position:static;height:auto;padding:8px 12px 0}.appbar .in{flex-direction:column;gap:0}.appbar h1{align-self:flex-start;font-size:17px}.tabs{margin-left:0;width:100%}.tabs button{flex:1 0 auto;padding:9px 5px;font-size:14px}}
+.top{position:sticky;top:var(--tabh);z-index:15;background:var(--band);color:#fff;padding-block:10px;box-shadow:0 3px 10px rgba(0,0,0,.22)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;justify-content:space-between;min-height:62px}
+.top h2{margin:0;font-size:clamp(20px,2.1vw,26px);line-height:1.08;font-weight:700}
+.top p{margin:3px 0 0;font-size:14px;opacity:.88}
+.kpi{display:flex;flex-wrap:wrap;gap:8px}
+.kpi div{display:flex;flex-direction:column;border:1.5px solid rgba(255,190,120,.6);border-radius:8px;padding:4px 12px 6px;background:rgba(0,0,0,.25);min-width:92px}
+.kpi span{font-size:12.5px;opacity:.9;white-space:nowrap}
+.kpi b{font:700 24px/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap;color:var(--neon);text-shadow:0 0 6px rgba(255,140,20,.85),0 0 16px rgba(255,120,0,.45);font-variant-numeric:tabular-nums}
+.kpi b small{font-size:14px;font-weight:600;color:#ffd7a8;text-shadow:none}
+@media(max-width:760px){.top{padding-block:8px}.top .wrap{min-height:0}.top h2{font-size:17px}.top p{display:none}.kpi{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}.kpi div{min-width:auto;padding:3px 9px 4px;flex:0 0 auto}.kpi b{font-size:19px}}
+.pane:not(.on){display:none!important}
+.mq{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.mq button{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:6px 12px;min-height:38px;cursor:pointer;font:600 15px "Barlow Semi Condensed",Barlow,sans-serif}
+.mq button:hover{border-color:var(--paint)}
+.mq button[aria-pressed=true]{background:var(--paint);border-color:var(--paint);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.wrap2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(min-width:921px){.wrap2>div:first-child{position:sticky;top:calc(var(--tabh) + 94px)}}
+@media(max-width:920px){.wrap2{grid-template-columns:minmax(0,1fr)}}
+.v3{position:relative;width:100%;height:clamp(480px,calc(100vh - 260px),760px);background:var(--view);border:1px solid var(--rule);border-radius:8px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.v3.wd{height:clamp(440px,calc(100vh - 420px),560px)}
+.v3.hi{height:clamp(600px,calc(100vh - 215px),980px)}
+@media(max-width:920px){.v3{height:clamp(400px,58vh,620px)}.v3.hi{height:clamp(480px,74vh,780px)}.v3.wd{height:clamp(380px,54vh,480px)}}
+.v3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.v3 canvas:active{cursor:grabbing}
+.v3 canvas#mic{inset:auto 14px 14px auto;width:min(190px,36%);height:auto;aspect-ratio:1;cursor:default;z-index:3;pointer-events:none;background:var(--bg);border:3px solid var(--paint);border-radius:50%}
+.v3 .ov{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 20px);z-index:4}
+.v3 .ov button{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer;min-height:34px}
+.v3 .ov button[aria-pressed=true]{background:var(--paint);color:#fff;border-color:var(--paint)}
+.v3 .sc{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:2px 14px;width:fit-content;max-width:calc(100% - 20px);font-size:13px;color:var(--mut);background:color-mix(in srgb,var(--bg) 86%,transparent);padding:4px 8px;border-radius:6px;z-index:3}
+.v3 .sc b{color:var(--ink)}
+.v3 .msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:15px;color:var(--mut);text-align:center;max-width:80%}
+.lbs{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.lbs svg{position:absolute;inset:0;width:100%;height:100%}
+.lbs line{stroke:var(--ink);stroke-width:1.2;opacity:.75}.lbs circle{fill:var(--neon);stroke:var(--ink);stroke-width:1}
+.lbs span{position:absolute;left:0;top:0;font:600 14px/1.15 "Barlow Semi Condensed",Barlow,sans-serif;background:color-mix(in srgb,var(--bg) 90%,transparent);border:1px solid var(--rule);border-radius:5px;padding:3px 7px;max-width:165px}.lbs span.cc{text-align:center}
+@media(max-width:560px){.v3 .ov button{padding:4px 8px;font-size:12px;min-height:32px}.lbs span{font-size:12px;max-width:96px;padding:2px 5px}.v3 .sc{font-size:12px}.lbs span.cc{max-width:80px}}
+.lg{display:flex;align-items:center;gap:6px;color:var(--ink)}
+.lg i{display:block;width:120px;height:10px;border-radius:5px;background:linear-gradient(90deg,hsl(270 80% 55%),hsl(225 80% 52%),hsl(180 75% 42%),hsl(120 65% 42%),hsl(60 85% 48%),hsl(30 90% 52%),hsl(0 80% 52%))}
+.lgc.nat i{background:linear-gradient(90deg,#ccb38c,#785430)}
+.ctl{display:flex;flex-direction:column;gap:10px}
+.grp{background:var(--pan);border:1px solid var(--rule);border-radius:8px;padding:10px 14px 12px}
+.grp h3{margin:0 0 6px;font-size:17px}.grp p{margin:0 0 8px;font-size:15px}.grp p:last-child{margin-bottom:0}
+.c{margin-top:6px}
+.c label,.c .lb{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;font-size:14px;color:var(--mut)}
+.c label b{margin-left:auto;color:var(--ink);font:600 16px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.c input[type=range]{width:100%;height:28px;accent-color:var(--paint);margin:2px 0 0}
+.c input[type=number]{width:100%;height:40px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);padding:0 8px;font-size:16px;margin-top:4px}
+.c small{display:block;font-size:13px;color:var(--mut);line-height:1.35}
+sub{font-size:.75em;line-height:0}
+.seg{display:flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden;margin-top:4px;background:var(--bg)}
+.seg button{flex:1;border:0;background:none;padding:7px 4px;min-height:38px;cursor:pointer;font-size:14px;line-height:1.15}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--paint);color:#fff}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px}
+.pres{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn,.pres button{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:6px 12px;min-height:38px;cursor:pointer;font-size:14px}
+.btn:hover,.pres button:hover{border-color:var(--paint)}
+.pres button[aria-pressed=true]{background:var(--paint);border-color:var(--paint);color:#fff}
+h2.h{font-size:22px;margin:0 0 6px;line-height:1.15}
+.legend{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;color:var(--mut);margin-bottom:4px}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.chart{position:relative;width:100%;height:320px;touch-action:pan-y}
+.ctl .chart{height:300px}
+.chart>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.chart text{font:13px Barlow,sans-serif;fill:var(--mut)}
+.chart .ttl{font:600 14px "Barlow Semi Condensed",sans-serif;fill:var(--ink)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:4px 8px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.16);white-space:nowrap;z-index:3}
+.read{font-size:15px;color:var(--mut);margin:6px 0 0}.read b{color:var(--ink)}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t th,table.t td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:right;vertical-align:middle}
+table.t th{font-weight:600;color:var(--mut)}table.t td:first-child,table.t th:first-child{text-align:left;font-weight:600}
+table.t td{font-variant-numeric:tabular-nums}
+table.t tr.me td{background:color-mix(in srgb,var(--paint) 12%,transparent)}
+table.in td,table.t.in td:first-child{padding:3px 4px;font-weight:400}table.in input{width:100%;height:34px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);padding:0 8px;text-align:right;font-size:15px}
+table.in th{text-align:left!important}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 26px;align-items:start}
+@media(max-width:920px){.g2{grid-template-columns:minmax(0,1fr)}}
+.gf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;margin-top:14px;align-items:start}.s2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
+@media(max-width:920px){.gf{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){.s2{grid-template-columns:minmax(0,1fr)}}
+.gp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:26px;align-items:start}
+@media(max-width:920px){.gp{grid-template-columns:minmax(0,1fr)}}
+.probs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.probs button{display:flex;flex-direction:column;justify-content:flex-start;text-align:left;border:1px solid var(--rule);background:var(--pan);border-radius:8px;padding:10px 12px;cursor:pointer;min-height:64px}
+.probs button b{display:block;font:600 17px/1.2 "Barlow Semi Condensed",sans-serif}
+.probs button span{font-size:14px;color:var(--mut);line-height:1.35;display:block}
+.probs button[aria-pressed=true]{border-color:var(--paint);box-shadow:inset 0 0 0 2px var(--paint);background:var(--bg)}
+.steps{margin:6px 0 0;padding-left:22px;font-size:15px;color:var(--mut)}.steps li[aria-current]{color:var(--ink);font-weight:600}
+.zon{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:15px;margin:0}.zon dt{font:700 16px "Barlow Semi Condensed",sans-serif;color:var(--paint)}.zon dd{margin:0}
+.notes details>*:not(summary){max-width:920px}
+.notes details{border-top:1px solid var(--rule);padding:10px 0}
+.notes summary{cursor:pointer;font:600 18px "Barlow Semi Condensed",sans-serif}
+.notes p{font-size:15px}
+.eq{font-size:17px;margin:4px 0 0}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+select{width:100%;height:40px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);padding:0 8px;margin-top:4px}
+.probs button{font:inherit;color:inherit}
+</style>
+</head>
+<body>
+<header class="appbar"><div class="in">
+<h1>Leito poroso <small>Simulador · Operações Unitárias I · v1.3</small></h1>
+<nav class="tabs" role="tablist" aria-label="Abas do simulador">
+<button role="tab" data-tab="leito" aria-selected="true">Leito</button>
+<button role="tab" data-tab="ergun" aria-selected="false">Ergun</button>
+<button role="tab" data-tab="permeametro" aria-selected="false">Permeâmetro</button>
+<button role="tab" data-tab="projeto" aria-selected="false">Projeto</button>
+</nav></div></header>
+<section class="top"><div class="band" style="padding-block:0"><div class="wrap">
+<div><h2 id="ttl"></h2><p id="sub"></p></div><div class="kpi" id="kpi"></div>
+</div></div></section>
+
+<main class="pane on" id="pane-leito"><section class="band"><div class="wrap">
+<div class="mq" id="lDir" role="group" aria-label="Sentido do escoamento"><button data-v="down" aria-pressed="true">Descendente</button><button data-v="up" aria-pressed="false">Ascendente</button></div>
+<div class="wrap2"><div><div class="v3 hi" id="v3L"><div class="lbs"><svg></svg></div><div class="ov"><button id="bPauseL" aria-pressed="false">Pausar</button><button id="bCutL" aria-pressed="true">Em corte</button><button id="bPathL" aria-pressed="true">Caminho tortuoso</button><button id="bLabL" aria-pressed="true">Nomes</button><button id="bHomeL">Vista inicial</button></div><div class="sc"><div class="lg"><span>0</span><i></i><span id="lMax"></span></div><span>Pressão no fluido</span></div><div class="msg">Carregando a vista 3D</div></div></div>
+<div class="ctl"><div class="grp"><h3>O que está acontecendo</h3><p id="lMsg"></p></div>
+<div class="grp"><h3>Perda de carga: viscosa e cinética</h3><div id="lBar"></div></div>
+<div class="grp"><h3>Operação e leito</h3><div id="lS"></div><div class="c"><label for="lFl"><span>Fluido</span></label><select id="lFl"></select></div><div class="c"><label for="lSo"><span>Material das partículas</span></label><select id="lSo"></select></div></div>
+</div></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap"><h2 class="h">Situações para explorar</h2><div class="probs" id="lSit"></div></div></section>
+<section class="band"><div class="wrap g2"><div><h2 class="h">Queda de pressão e velocidade superficial</h2><div class="legend" id="lgL1"></div><div class="chart" id="chL1"></div></div><div><h2 class="h">Pressão ao longo do leito</h2><div class="chart" id="chL2"></div><p class="read">No leito uniforme a pressão cai linearmente com a distância percorrida.</p></div></div></section>
+<section class="band notes"><div class="wrap"><details><summary>Como funciona o modelo</summary><p>A queda de pressão é calculada pela equação de Ergun, com a velocidade superficial (vazão dividida pela área da coluna vazia). O número de Reynolds da partícula é ρ·v·ϕ·D<sub>p</sub>/μ. A permeabilidade é (ϕD<sub>p</sub>)²ε³/[150(1 − ε)²]. O diâmetro do leito não muda a queda de pressão, só a vazão.</p><p>O leito fica preso entre a tela de suporte, embaixo, e a tela de retenção, em cima, e permanece fixo nos dois sentidos de escoamento. No escoamento ascendente, quando a queda de pressão passa do peso aparente das partículas por unidade de área, é a tela de retenção que segura o leito. Sem ela, o leito se expandiria (fluidização, assunto de outra apostila).</p><p>Os manômetros P<sub>1</sub> e P<sub>2</sub> estão nas tomadas de pressão das duas extremidades do leito, e o transmissor de pressão diferencial mostra P<sub>1</sub> − P<sub>2</sub>. As leituras descontam a coluna de fluido entre as tomadas (pressão piezométrica). Por isso o manômetro do lado da saída marca zero e a diferença entre os dois é a perda de carga no leito.</p><p>A coluna é desenhada com a proporção real entre altura e diâmetro, e as cotas mostram L e D. A escala do desenho muda para caber na tela. As partículas não estão em escala, e a velocidade dos traços que atravessam os poros cresce com a vazão em escala logarítmica.</p></details></div></section></main>
+
+<main class="pane" id="pane-ergun"><section class="band"><div class="wrap">
+<div class="gp"><div class="ctl"><div class="grp"><h3>Leito e fluido</h3><div id="eS"></div><p class="read" id="eFl"></p></div><div class="grp"><h3>Leitura do ponto atual</h3><p id="eMsg"></p></div></div>
+<div><h2 class="h">Queda de pressão por metro de leito</h2><div class="legend"><span><i style="border-color:var(--s1)"></i>Ergun</span><span><i style="border-color:var(--s3);border-top-style:dashed"></i>Kozeny-Carman (laminar)</span><span><i style="border-color:var(--s2);border-top-style:dashed"></i>Burke-Plummer (turbulento)</span></div><div class="chart" id="chE1" style="height:420px"></div></div></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap g2"><div><h2 class="h">Forma adimensional da equação de Ergun</h2><div class="chart" id="chE2"></div><p class="read">f = 150/Re* + 1,75, com Re* = Re<sub>p</sub>/(1 − ε). Todos os leitos caem na mesma curva.</p></div><div><h2 class="h">Efeito da porosidade</h2><div class="chart" id="chE3"></div><p class="read" id="eEps"></p></div><div><h2 class="h">Efeito do diâmetro das partículas</h2><div class="chart" id="chE4"></div></div></div></section></main>
+
+<main class="pane" id="pane-permeametro"><section class="band"><div class="wrap">
+<div class="mq" id="pAm" role="group" aria-label="Amostra"><button data-v="0" aria-pressed="true">Areia consolidada (Ex. 7)</button><button data-v="1" aria-pressed="false">Areia solta −14+20</button><button data-v="2" aria-pressed="false">Amostra desconhecida</button></div>
+<div class="wrap2"><div><div class="v3 hi" id="v3P"><div class="lbs"><svg></svg></div><div class="ov"><button id="bPauseP" aria-pressed="false">Pausar</button><button id="bLabP" aria-pressed="true">Nomes</button><button id="bHomeP">Vista inicial</button></div><div class="sc"><span id="pRd"></span></div><div class="msg">Carregando a vista 3D</div></div></div>
+<div class="ctl"><div class="grp"><h3>Ensaio</h3><div id="pS"></div><div class="pres"><button id="bAdd">Anotar ponto</button><button id="bDel">Apagar pontos</button><button id="bAula">Dados do Exercício 7</button></div><p class="read" id="pInfo"></p></div>
+<div class="grp"><h3>Pontos anotados</h3><div class="scroll"><table class="t" id="pTab"></table></div></div></div></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap g2"><div><h2 class="h">Reta de permeametria</h2><div class="chart" id="chP1"></div></div><div><h2 class="h">Queda de pressão medida</h2><div class="chart" id="chP2"></div></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap"><div class="grp"><h3>Cálculo de k e c</h3><div id="pRes"></div></div></div></section>
+<section class="band notes"><div class="wrap"><details><summary>Como funciona o modelo</summary><p>A água entra pela válvula, passa pelo rotâmetro, que mede a vazão, e atravessa a amostra de cima para baixo. As tomadas de pressão acima e abaixo da amostra ficam ligadas aos dois ramos de um manômetro em U com mercúrio. Como há água sobre o mercúrio nos dois ramos, ΔP = Δh(ρ<sub>Hg</sub> − ρ<sub>água</sub>)g.</p><p>Cada amostra tem uma permeabilidade k e um fator c. A queda de pressão é ΔP = L(μv/k + cρv²/√k), e o ponto anotado recebe um erro de leitura de até 2%. O ajuste é feito por mínimos quadrados sobre (ΔP/L)/v em função de v: o coeficiente linear é μ/k e o angular é cρ/√k.</p><p>As tomadas de pressão ficam na parede da célula, dentro do meio poroso e a L = 2,1 cm uma da outra. Assim a perda de carga nas telas e as perturbações na entrada e na saída da amostra não entram na medida. A célula está desenhada em escala (diâmetro de 4,6 cm), mas o rotâmetro e o manômetro não.</p></details></div></section></main>
+
+<main class="pane" id="pane-projeto"><section class="band"><div class="wrap">
+<div class="mq" id="jEx" role="group" aria-label="Exercício"></div>
+<div class="gp"><div class="ctl"><div class="grp"><h3>Dados</h3><div id="jIn"></div><div class="pres"><button id="jRst">Voltar aos dados da aula</button></div></div></div>
+<div><h2 class="h" id="jH"></h2><div class="chart" id="chJ" style="height:380px"></div><p class="read" id="jNote"></p><div id="jTxt" style="margin:10px 0"></div><div class="scroll"><table class="t" id="jTab"></table></div></div></div></div></section></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+// ===================================================================== utilidades
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], PI = Math.PI;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
+const nf = (x, d = 1) => !isFinite(x) ? '–' : x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sig = (x, n = 3) => !isFinite(x) ? '–' : x === 0 ? '0' : nf(x, clamp(n - 1 - Math.floor(Math.log10(Math.abs(x))), 0, 6));
+const sup = n => String(n).replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || (c === '-' ? '⁻' : c));
+const sci = x => { if (x >= .01) return sig(x, 2); const e = Math.floor(Math.log10(x)); return nf(x / Math.pow(10, e), 1) + '·10' + sup(e); };
+const esc = h => String(h), html = (s, h) => { const e = typeof s === 'string' ? $(s) : s; if (e.__h !== h) { e.__h = h; e.innerHTML = h; } };
+const setHash = h => { try { history.replaceState(null, '', h); } catch (e) { } };
+let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, gau = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * PI * rnd());
+// escala de cor: violeta (menor) até vermelho (maior)
+const HS = [[270, .8, .55], [225, .8, .52], [180, .75, .42], [120, .65, .42], [60, .85, .48], [30, .9, .52], [0, .8, .52]];
+const h2r = (h, s, l) => { const f = n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
+const HR = HS.map(a => h2r(...a)), SC = new Float32Array(257 * 3); for (let i = 0; i <= 256; i++) { const x = i / 256 * 6, k = Math.min(5, x | 0), t = x - k; for (let c = 0; c < 3; c++) SC[i * 3 + c] = lerp(HR[k][c], HR[k + 1][c], t); }
+const scol = (t, o) => { const i = Math.round(clamp(t, 0, 1) * 256) * 3; o[0] = SC[i]; o[1] = SC[i + 1]; o[2] = SC[i + 2]; return o; };
+const scss = t => { const o = scol(t, []); return `rgb(${o.map(v => Math.round(v * 255)).join()})`; };
+// viscosidade da água, Pa·s, T em °C
+const muW = T => 2.414e-5 * Math.pow(10, 247.8 / (T + 133.15));
+// ===================================================================== controles
+// slider: {id, t: rótulo, min, max, step, v, f: formata, p: potência da escala, n: nota}
+function sliders(host, list, on) { const e = typeof host === 'string' ? $(host) : host, S = {}; e.innerHTML = list.map(s => `<div class="c"><label for="${s.id}"><span>${s.t}</span> <b id="${s.id}V"></b></label><input type="range" id="${s.id}" min="0" max="1000" step="1">${s.n ? `<small>${s.n}</small>` : ''}</div>`).join('');
+  for (const s of list) { const i = e.querySelector('#' + s.id), p = s.p || 1, to = v => Math.round(1000 * Math.pow((v - s.min) / (s.max - s.min), 1 / p)), from = u => { const v = s.min + (s.max - s.min) * Math.pow(u / 1000, p); return +(Math.round(v / s.step) * s.step).toFixed(6); };
+    const show = () => { e.querySelector('#' + s.id + 'V').textContent = s.f(S[s.id]); i.setAttribute('aria-valuetext', s.f(S[s.id])); }; S[s.id] = s.v; i.value = to(s.v); show(); i.addEventListener('input', () => { S[s.id] = from(+i.value); show(); on(s.id); });
+    s.set = v => { S[s.id] = v; i.value = to(v); show(); }; }
+  S.set = o => { for (const s of list) if (s.id in o) s.set(o[s.id]); }; return S; }
+function seg(sel, on) { const e = $(sel); e.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; seg.set(sel, b.dataset.v); on(b.dataset.v); }); }
+seg.set = (sel, v) => { for (const b of $$(sel + ' button')) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
+const toggle = (sel, on) => $(sel).addEventListener('click', e => { const b = e.currentTarget, v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); on(v); });
+const isOn = sel => $(sel).getAttribute('aria-pressed') === 'true';
+const kpis = a => html('#kpi', a.map(k => `<div><span>${k[0]}</span><b>${k[1]}${k[2] ? ` <small>${k[2]}</small>` : ''}</b></div>`).join(''));
+const head = (t, s) => { $('#ttl').textContent = t; $('#sub').textContent = s; };
+// ===================================================================== gráfico em SVG
+// o: {x:[a,b], y:[a,b], xt, yt, xlog, ylog, s:[{p:[[x,y]..], c, w, dash, dots, name}], ex: svg extra com (X,Y)=>texto, tip:(x)=>texto}
+function ticks(a, b, n) { const r = (b - a) / n, m = Math.pow(10, Math.floor(Math.log10(r))), q = r / m, s = (q < 1.5 ? 1 : q < 3 ? 2 : q < 7 ? 5 : 10) * m, o = []; for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + s * 1e-6; v += s) o.push(+v.toPrecision(10)); return o; }
+const tl = v => Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < .001) ? sci(v) : (+v.toPrecision(6)).toLocaleString('pt-BR');
+function chart(sel, o) { const el = typeof sel === 'string' ? $(sel) : sel, w = el.clientWidth || 560, h = el.clientHeight || 320, L = 56, R = 14, T = 12, B = 44, W = w - L - R, H = h - T - B, lg = Math.log10;
+  const X = v => L + W * (o.xlog ? (lg(v) - lg(o.x[0])) / (lg(o.x[1]) - lg(o.x[0])) : (v - o.x[0]) / (o.x[1] - o.x[0])), Y = v => T + H * (1 - (o.ylog ? (lg(v) - lg(o.y[0])) / (lg(o.y[1]) - lg(o.y[0])) : (v - o.y[0]) / (o.y[1] - o.y[0])));
+  const dec = (a, b) => { const r = []; for (let e = Math.ceil(lg(a) - 1e-9); e <= lg(b) + 1e-9; e++) r.push(Math.pow(10, e)); return r; }, xs = o.xlog ? dec(...o.x) : ticks(...o.x, W < 380 ? 5 : 8), ys = o.ylog ? dec(...o.y) : ticks(...o.y, 6);
+  const lt = v => { const e = Math.round(lg(v)); return e < -2 || e > 3 ? '10' + sup(e) : tl(v); };
+  let g = ''; for (const v of xs) g += `<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${T + H}" stroke="var(--rule)"/><text x="${X(v)}" y="${T + H + 17}" text-anchor="middle">${o.xlog ? lt(v) : tl(v)}</text>`;
+  for (const v of ys) g += `<line x1="${L}" x2="${L + W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 7}" y="${Y(v) + 4}" text-anchor="end">${o.ylog ? lt(v) : tl(v)}</text>`;
+  const id = el.id + 'c'; g += `<clipPath id="${id}"><rect x="${L - 5}" y="${T - 5}" width="${W + 10}" height="${H + 10}"/></clipPath><line x1="${L}" x2="${L}" y1="${T}" y2="${T + H}" stroke="var(--mut)"/><line x1="${L}" x2="${L + W}" y1="${T + H}" y2="${T + H}" stroke="var(--mut)"/><g clip-path="url(#${id})">`;
+  if (o.bg) g += o.bg(X, Y, T, H, L, W);
+  for (const s of o.s) { if (!s.p.length) continue; const pt = s.p.filter(q => isFinite(q[1]) && (!o.ylog || q[1] > 0)); if (!pt.length) continue; if (s.area) g += `<path d="M${pt.map(q => X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('L')}L${X(pt[pt.length - 1][0])} ${Y(o.y[0])}L${X(pt[0][0])} ${Y(o.y[0])}Z" fill="${s.c}" opacity="${s.area}"/>`;
+    if (s.w !== 0) g += `<path d="M${pt.map(q => X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.c}" stroke-width="${s.w || 2.4}" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`;
+    if (s.dots) for (const q of pt) g += `<circle cx="${X(q[0]).toFixed(1)}" cy="${Y(q[1]).toFixed(1)}" r="${s.dots}" fill="${s.hollow ? 'var(--bg)' : s.c}" stroke="${s.hollow ? s.c : 'var(--bg)'}" stroke-width="${s.hollow ? 2 : 1.5}"/>`; }
+  g += '</g>'; if (o.ex) g += o.ex(X, Y, T, H, L, W);
+  g += `<text class="ttl" x="${L + W / 2}" y="${h - 6}" text-anchor="middle">${o.xt}</text><text class="ttl" transform="translate(13 ${T + H / 2}) rotate(-90)" text-anchor="middle">${o.yt}</text>`;
+  let sv = el.querySelector('svg'); if (!sv) { el.innerHTML = '<svg role="img"></svg><div class="tip" hidden></div>'; sv = el.querySelector('svg'); const tp = el.querySelector('.tip');
+    const mv = e => { const c = el.__c; if (!c || !c.o.tip) return; const r = el.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; if (px < c.L || px > c.L + c.W) { tp.hidden = true; return; } const f = (px - c.L) / c.W, x = c.o.xlog ? Math.pow(10, lerp(lg(c.o.x[0]), lg(c.o.x[1]), f)) : lerp(...c.o.x, f), t = c.o.tip(x, c, py); if (!t) { tp.hidden = true; return; } tp.hidden = false; tp.innerHTML = t; tp.style.left = clamp(px + 12, 0, r.width - tp.offsetWidth - 2) + 'px'; tp.style.top = clamp(py - tp.offsetHeight - 10, 0, r.height) + 'px'; };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerdown', mv); el.addEventListener('pointerleave', () => tp.hidden = true); }
+  sv.setAttribute('viewBox', `0 0 ${w} ${h}`); sv.setAttribute('aria-label', o.yt + ' em função de ' + o.xt); sv.innerHTML = g; el.__c = { o, X, Y, L, W, T, H }; return el.__c; }
+const intp = (p, x) => { if (!p.length || x < p[0][0] || x > p[p.length - 1][0]) return NaN; for (let i = 1; i < p.length; i++) if (p[i][0] >= x) return lerp(p[i - 1][1], p[i][1], (x - p[i - 1][0]) / (p[i][0] - p[i - 1][0] || 1)); return p[p.length - 1][1]; };
+const legend = (sel, a) => html(sel, a.map(s => `<span><i style="border-color:${s[1]};${s[2] ? 'border-top-style:dashed' : ''}"></i>${s[0]}</span>`).join(''));
+// interpolação monótona (Fritsch e Carlson): devolve valor e derivada
+function mono(p) { const n = p.length, h = [], d = [], m = new Array(n).fill(0); for (let i = 0; i < n - 1; i++) { h[i] = p[i + 1][0] - p[i][0]; d[i] = (p[i + 1][1] - p[i][1]) / h[i]; } for (let i = 1; i < n - 1; i++) if (d[i - 1] * d[i] > 0) { const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1]; m[i] = (a + b) / (a / d[i - 1] + b / d[i]); } m[0] = d[0]; m[n - 1] = d[n - 2];
+  return x => { let i = 0; while (i < n - 2 && x > p[i + 1][0]) i++; const t = (x - p[i][0]) / h[i], a = t * t, b = a * t; return [(2 * b - 3 * a + 1) * p[i][1] + (b - 2 * a + t) * h[i] * m[i] + (-2 * b + 3 * a) * p[i + 1][1] + (b - a) * h[i] * m[i + 1], ((6 * a - 6 * t) * p[i][1] + (-6 * a + 6 * t) * p[i + 1][1]) / h[i] + (3 * a - 4 * t + 1) * m[i] + (3 * a - 2 * t) * m[i + 1]]; }; }
+// ===================================================================== palco 3D (um só WebGL, que passa de uma aba para a outra)
+const T3 = window.THREE, Stage = { ok: false, cur: null, scenes: {} };
+if (T3) try { const R = new T3.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); Stage.R = R; Stage.ok = true; } catch (e) { }
+const CSSV = n => getComputedStyle(document.documentElement).getPropertyValue(n);
+// cria a vista de uma aba: host (div .v3), câmera inicial {th, ph, d, t:[x,y,z]}
+function view(id, home) { const host = $('#v3' + id), v = { id, host, home: { ...home }, labels: () => [], showL: true }; if (!Stage.ok) { host.querySelector('.msg').textContent = 'Este navegador não abriu a vista 3D (WebGL). Os gráficos e os cálculos continuam funcionando.'; return v; }
+  host.querySelector('.msg').remove(); const sc = v.scene = new T3.Scene(), cam = v.cam = new T3.PerspectiveCamera(home.fov || 32, 1, .1, 200); sc.add(new T3.HemisphereLight(0xffffff, 0x8a99a8, .72)); const a = new T3.DirectionalLight(0xffffff, .62); a.position.set(6, 12, 9); sc.add(a); const b = new T3.DirectionalLight(0xdfeaff, .22); b.position.set(-8, 4, 6); sc.add(b);
+  v.reset = () => { v.th = v.home.th; v.ph = v.home.ph; v.d = v.home.d; v.t = new T3.Vector3(...v.home.t); }; v.reset();
+  const P = new Map(); let pd = 0, pc = null; const pan = (dx, dy) => { const k = v.dd * Math.tan(cam.fov * PI / 360) * 2 / host.clientHeight, x = new T3.Vector3(), y = new T3.Vector3(); cam.matrix.extractBasis(x, y, new T3.Vector3()); v.t.addScaledVector(x, -dx * k).addScaledVector(y, dy * k); };
+  host.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; P.set(e.pointerId, [e.clientX, e.clientY, e.button === 2 || e.shiftKey]); try { host.setPointerCapture(e.pointerId); } catch (_) { } pd = 0; pc = null; });
+  host.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (P.size === 1) { if (p[2]) pan(dx, dy); else { v.th -= dx * .008; v.ph = clamp(v.ph + dy * .006, -.35, 1.5); } } else if (P.size === 2) { const q = [...P.values()], D = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]), c = [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2]; if (pd) { v.d = clamp(v.d * pd / D, v.home.d * .25, v.home.d * 2.5); pan(c[0] - pc[0], c[1] - pc[1]); } pd = D; pc = c; } });
+  const up = e => { P.delete(e.pointerId); pd = 0; }; host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up); host.addEventListener('contextmenu', e => e.preventDefault());
+  host.addEventListener('wheel', e => { e.preventDefault(); v.d = clamp(v.d * Math.exp(e.deltaY * .0011), v.home.d * .25, v.home.d * 2.5); }, { passive: false });
+  const lb = host.querySelector('.lbs'), V = new T3.Vector3(); let pool = [];
+  v.draw = () => { const w = host.clientWidth, h = host.clientHeight; if (!w) return; if (v.w !== w || v.h !== h || Stage.cur !== v) { v.w = w; v.h = h; Stage.cur = v; host.prepend(Stage.R.domElement); Stage.R.setSize(w, h, false); } cam.aspect = w / h; const fit = v.home.w ? Math.max(1, v.home.w / (w / h)) : 1; v.dd = v.d * fit; cam.position.set(v.t.x + v.dd * Math.sin(v.th) * Math.cos(v.ph), v.t.y + v.dd * Math.sin(v.ph), v.t.z + v.dd * Math.cos(v.th) * Math.cos(v.ph)); cam.lookAt(v.t); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); Stage.R.render(sc, cam); v.lab(w, h); };
+  // nomes: [texto, [x,y,z], lado opcional, cor opcional]
+  v.lab = (w, h) => { const L = v.showL ? v.labels() : []; while (pool.length < L.length) { const s = document.createElement('span'); lb.append(s); const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'), c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('r', 3.2); lb.querySelector('svg').append(l, c); pool.push({ s, l, c }); }
+    const it = L.map((q, i) => { V.set(...q[1]).project(cam); const p = pool[i]; const cc = q[2] === 'c'; if (p.tx !== q[0] || p.cc !== cc) { p.tx = q[0]; p.cc = cc; p.s.className = cc ? 'cc' : ''; p.s.innerHTML = q[0]; p.bw = 0; } if (!p.bw) { p.bw = p.s.offsetWidth; p.bh = p.s.offsetHeight; } return { p, x: (V.x + 1) / 2 * w, y: (1 - V.y) / 2 * h, sd: q[2], c: q[3] }; });
+    pool.forEach((p, i) => { const on = i < L.length; p.s.style.display = on ? '' : 'none'; p.l.style.display = p.c.style.display = on ? '' : 'none'; });
+    for (const s of it) if (s.sd === 'c') { s.p.s.style.transform = `translate(${s.x - s.p.bw / 2}px,${s.y - s.p.bh}px)`; s.p.s.style.borderColor = s.c || ''; s.p.l.style.display = s.p.c.style.display = 'none'; } for (const s of it) s.side = s.sd || (s.x < w / 2 ? 'l' : 'r'); for (const sd of ['l', 'r']) { const a = it.filter(s => s.side === sd).sort((a, b) => a.y - b.y), top = 92, bot = h - 62; let y = top; for (const s of a) { s.ly = Math.max(y, s.y - s.p.bh / 2); y = s.ly + s.p.bh + 5; } let lim = bot; for (let i = a.length - 1; i >= 0; i--) { const s = a[i]; if (s.ly + s.p.bh > lim) s.ly = lim - s.p.bh; lim = s.ly - 5; } }
+    for (const s of it) { if (s.sd === 'c') continue; const lx = s.side === 'l' ? 10 : w - 10 - s.p.bw; s.p.s.style.transform = `translate(${lx}px,${s.ly}px)`; s.p.s.style.borderColor = s.c || ''; const ex = s.side === 'l' ? lx + s.p.bw : lx; s.p.l.setAttribute('x1', ex); s.p.l.setAttribute('y1', s.ly + s.p.bh / 2); s.p.l.setAttribute('x2', s.x); s.p.l.setAttribute('y2', s.y); s.p.c.setAttribute('cx', s.x); s.p.c.setAttribute('cy', s.y); } };
+  return v; }
+// ===================================================================== peças 3D
+const G3 = (() => { if (!Stage.ok) return null; const T = T3, M = (c, o = {}) => { const { metal, ...r } = o; return new T.MeshPhongMaterial({ color: c, shininess: metal ? 60 : 22, specular: metal ? 0x556677 : 0x222222, side: T.DoubleSide, ...r }); };
+  const MT = { aco: M(0xb9c4ce, { metal: 1 }), ferro: M(0x59646f), azul: M(0x2f6fb3), azulE: M(0x1d4a80), conc: M(0xc4c8c9), concE: M(0xa3a9ac), am: M(0xe9b021), vm: M(0xc0392b), pr: M(0x2a3138), vidro: M(0xbfe0f2, { transparent: true, opacity: .22, depthWrite: false, shininess: 90, specular: 0xffffff }), tubo: M(0x9fb4c6, { transparent: true, opacity: .42, depthWrite: false }), agua: M(0x6db9ea, { transparent: true, opacity: .5, depthWrite: false }), madeira: M(0x8b6a45), neon: M(0xff9d1f) };
+  const mesh = (g, m, x = 0, y = 0, z = 0) => { const a = new T.Mesh(g, m); a.position.set(x, y, z); return a; }, box = (a, b, c, m, x, y, z) => mesh(new T.BoxGeometry(a, b, c), m, x, y, z);
+  const cyl = (r, h, m, ax = 'y', x = 0, y = 0, z = 0, r2) => { const a = mesh(new T.CylinderGeometry(r, r2 == null ? r : r2, h, 24), m, x, y, z); if (ax === 'x') a.rotation.z = PI / 2; if (ax === 'z') a.rotation.x = PI / 2; return a; };
+  // perfil de revolução [[r,y]...]; half: só a metade de trás (z < 0)
+  const lathe = (p, m, half, seg = 56) => new T.Mesh(new T.LatheGeometry(p.map(q => new T.Vector2(q[0], q[1])), half ? seg / 2 : seg, half ? PI / 2 : 0, half ? PI : 2 * PI), m);
+  const flat = (p, m, z = 0) => { const s = new T.Shape(); p.forEach((q, i) => i ? s.lineTo(q[0], q[1]) : s.moveTo(q[0], q[1])); return mesh(new T.ShapeGeometry(s), m, 0, 0, z); };
+  const rod = (a, b, r, m, n = 8) => { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), c = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), n), m); c.position.copy(A).add(B).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return c; };
+  const pipe = (pts, r, m, rd = .18) => { const g = new T.CurvePath(), V = pts.map(p => new T.Vector3(...p)); let a = V[0]; for (let i = 1; i < V.length; i++) { if (i === V.length - 1) { g.add(new T.LineCurve3(a, V[i])); break; } const u = V[i].clone().sub(V[i - 1]).normalize(), w = V[i + 1].clone().sub(V[i]).normalize(), p = V[i].clone().addScaledVector(u, -rd), q = V[i].clone().addScaledVector(w, rd); g.add(new T.LineCurve3(a, p)); g.add(new T.QuadraticBezierCurve3(p, V[i], q)); a = q; } const k = mesh(new T.TubeGeometry(g, pts.length * 18, r, 12), m); k.userData.path = g; return k; };
+  // treliça entre a e b com altura h e largura w
+  const truss = (L, h, w, n, m, r = .018) => { const g = new T.Group(); for (const z of [-w / 2, w / 2]) { g.add(rod([0, 0, z], [L, 0, z], r, m, 5), rod([0, h, z], [L, h, z], r, m, 5)); for (let i = 0; i <= n; i++) { const x = L * i / n; g.add(rod([x, 0, z], [x, h, z], r * .7, m, 4)); if (i < n) g.add(rod([x, i % 2 ? h : 0, z], [x + L / n, i % 2 ? 0 : h, z], r * .7, m, 4)); } } for (let i = 0; i <= n; i += 1) { const x = L * i / n; g.add(rod([x, 0, -w / 2], [x, 0, w / 2], r * .7, m, 4), rod([x, h, -w / 2], [x, h, w / 2], r * .7, m, 4)); } return g; };
+  // textura vertical com a concentração (uma linha de 128 pontos, do fundo para cima)
+  const tex = () => { const d = new Uint8Array(4 * 128), t = new T.DataTexture(d, 1, 128, T.RGBAFormat); t.magFilter = t.minFilter = T.LinearFilter; t.wrapS = t.wrapT = T.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
+  const cloud = (n, r, geo) => { const m = new T.InstancedMesh(geo || new T.IcosahedronGeometry(r, 0), new T.MeshLambertMaterial({ color: 0xffffff }), n); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; return m; };
+  const put = (m, i, x, y, z, s) => { const a = m.instanceMatrix.array, o = i * 16; a[o] = a[o + 5] = a[o + 10] = s; a[o + 1] = a[o + 2] = a[o + 3] = a[o + 4] = a[o + 6] = a[o + 7] = a[o + 8] = a[o + 9] = a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1; };
+  const flush = (m, n) => { m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; };
+  return { T, M, MT, mesh, box, cyl, lathe, flat, rod, pipe, truss, tex, cloud, put, flush }; })();
+// abas
+const Tabs = {}; let TAB = null;
+function go(id) { if (!Tabs[id]) id = 'leito'; if (TAB === id) return; TAB = id; for (const b of $$('.tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === id); if (b.dataset.tab === id) { const p = b.parentNode; p.scrollLeft = b.offsetLeft - p.offsetLeft - (p.clientWidth - b.offsetWidth) / 2; } } for (const p of $$('.pane')) p.classList.toggle('on', p.id === 'pane-' + id); const t = Tabs[id]; if (!t.ready) { t.ready = true; t.init(); } t.show(); }
+// ===================================================================== modelo do leito (sem DOM)
+const G = 9.81, CMHG = 1333.22, K0 = 1e-10;
+const FL = { agua: { n: 'Água a 20 °C', r: 998.2, u: 1.002e-3 }, agua30: { n: 'Água a 30 °C', r: 995.7, u: 0.798e-3 }, soja: { n: 'Óleo de soja (40 cP)', r: 919, u: 0.040 }, oleo: { n: 'Óleo (35 cP)', r: 850, u: 0.035 }, ar: { n: 'Ar a 25 °C', r: 1.18, u: 1.85e-5 } };
+const SO = { carvao: { n: 'Carvão ativado (1150 kg/m³)', r: 1150, c: 0x3b3f45 }, areia: { n: 'Areia (2650 kg/m³)', r: 2650, c: 0xc2a06b }, vidro: { n: 'Esferas de vidro (2500 kg/m³)', r: 2500, c: 0x9fc4d8 } };
+const erg = (v, d, phi, eps, r, u) => { const D = phi * d, e3 = eps ** 3; const a = 150 * u * v * (1 - eps) ** 2 / (D * D * e3), b = 1.75 * r * v * v * (1 - eps) / (D * e3); return { a, b, t: a + b }; }; // Pa/m
+const perm = (d, phi, eps) => (phi * d) ** 2 * eps ** 3 / (150 * (1 - eps) ** 2);
+const cErgun = eps => 1.75 / Math.sqrt(150) / eps ** 1.5;
+const cMass = (k, eps) => Math.pow(0.13 * Math.pow(K0 / k, 0.37) + 0.10 * Math.pow(K0 / k, 0.01), 0.98) / eps ** 1.5;
+const grad = (v, k, c, r, u) => u * v / k + c * r * v * v / Math.sqrt(k); // Pa/m
+const vel = (G_, k, c, r, u) => { const a = c * r / Math.sqrt(k), b = u / k; return (-b + Math.sqrt(b * b + 4 * a * G_)) / (2 * a); }; // inverso
+const sauter = a => a.reduce((s, q) => s + q[1], 0) / a.reduce((s, q) => s + q[1] / q[0], 0);
+const nice = x => { const e = 10 ** Math.floor(Math.log10(x)), q = x / e; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * e; };
+const fP = p => !isFinite(p) ? '–' : Math.abs(p) < 1000 ? [sig(p, 3), 'Pa'] : Math.abs(p) < 1e6 ? [sig(p / 1000, 3), 'kPa'] : [sig(p / 1e6, 3), 'MPa'];
+const fPs = p => fP(p).join(' ');
+const regime = Re => Re < 1 ? 'laminar' : Re < 1000 ? 'de transição' : 'turbulento';
+function colebrook(Re, rr) { if (Re < 2300) return 64 / Re; let f = .02; for (let i = 0; i < 40; i++) f = 1 / (-2 * Math.log10(rr / 3.7 + 2.51 / (Re * Math.sqrt(f)))) ** 2; return f; }
+// ===================================================================== estado do leito (abas Leito e Ergun)
+const B = { lv: -2, ld: 0, phi: .75, eps: .40, L: 1, lD: Math.log10(.3), fl: 'agua', so: 'areia', dir: 'down' };
+function calc(b = B) {
+  const v = 10 ** b.lv, d = 10 ** b.ld / 1000, f = FL[b.fl], s = SO[b.so], e = erg(v, d, b.phi, b.eps, f.r, f.u), dP = e.t * b.L, W = (1 - b.eps) * (s.r - f.r) * G * b.L;
+  const o = { v, d, f, s, dv: e.a * b.L, di: e.b * b.L, dP, W, k: perm(d, b.phi, b.eps), Re: f.r * v * b.phi * d / f.u, Q: v * PI * (10 ** b.lD) ** 2 / 4 };
+  // velocidade em que a queda de pressão iguala o peso aparente do leito (sem a tela de retenção, o leito subiria acima dela)
+  let lo = 1e-8, hi = 100; for (let i = 0; i < 80; i++) { const m = Math.sqrt(lo * hi); if (erg(m, d, b.phi, b.eps, f.r, f.u).t * b.L > W) hi = m; else lo = m; } o.vW = lo;
+  return o;
+}
+const fDp = x => { const d = 10 ** x; return (d < 1 ? nf(d, 2) : nf(d, 1)) + ' mm'; };
+const fV = x => { const v = 10 ** x * 100; return sig(v, v < 10 ? 2 : 3) + ' cm/s'; };
+const fDc = D => D < 1 ? nf(D * 100, 0) + ' cm' : nf(D, 2) + ' m';
+const bedSliders = [{ id: 'lv', t: 'Velocidade superficial, v<sub>s</sub>', min: -4, max: 0, step: .01, v: -2, f: fV }, { id: 'ld', t: 'Diâmetro da partícula, D<sub>p</sub>', min: -1, max: 1, step: .01, v: 0, f: fDp }, { id: 'eps', t: 'Porosidade, ε', min: .30, max: .65, step: .005, v: .40, f: x => nf(x, 3) }, { id: 'phi', t: 'Esfericidade, ϕ', min: .4, max: 1, step: .01, v: .75, f: x => nf(x, 2) }, { id: 'L', t: 'Altura do leito, L', min: .1, max: 3, step: .05, v: 1, f: x => nf(x, 2) + ' m' }, { id: 'lD', t: 'Diâmetro do leito, D', min: Math.log10(.05), max: Math.log10(2), step: .005, v: Math.log10(.3), f: x => fDc(10 ** x) }];
+function bedKpis(o) { const p = fP(o.dP); kpis([['Queda de pressão', p[0], p[1]], ['Vazão', sig(o.Q * 3600, 3), 'm³/h'], ['Reynolds da partícula', sig(o.Re, 2), ''], ['Parcela viscosa', nf(100 * o.dv / o.dP, 0), '%'], ['Permeabilidade, k', sci(o.k), 'm²']]); }
+// ===================================================================== peças comuns do 3D
+const rng = s => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+// partículas encostadas umas nas outras, num cilindro de raio R, do fundo (y = 0) até o topo (y = H): devolve [x,y,z,escala]
+function packing(R, H, r, eps, seedv) { const q = rng(seedv), gap = 2 * r * (1 + clamp((eps - .36) * .3, 0, .09)), n = Math.max(1, Math.round((H - 2 * r) / (gap * .82))), dy = (H - 2 * r) / n, out = [];
+  for (let row = 0; row <= n; row++) { const y0 = r + row * dy, dz = gap * .866; let j = 0; for (let z = -R; z <= R; z += dz, j++) { const off = ((j + row) % 2) * gap / 2 + (row % 3) * gap / 6; for (let x = -R + off; x <= R; x += gap) { const jx = (q() - .5) * gap * .16, jz = (q() - .5) * gap * .16, jy = (q() - .5) * dy * .2; if (Math.hypot(x + jx, z + jz) <= R - r * .8) out.push([x + jx, clamp(y0 + jy, r, H - r), z + jz, .93 + q() * .12]); } } } return out; }
+// tela (malha de arames) num plano horizontal
+function gridMesh(R, y, n) { const { T, rod, MT } = G3, g = new T.Group(), rr = Math.min(.013, R * .03); for (let i = -n; i <= n; i++) { const x = i * R / (n + 1), h = Math.sqrt(R * R - x * x); g.add(rod([x, y, -h], [x, y, h], rr, MT.ferro, 4), rod([-h, y, x], [h, y, x], rr, MT.ferro, 4)); } const a = new T.Mesh(new T.TorusGeometry(R - .005, Math.min(.035, R * .12), 8, 56), MT.ferro); a.rotation.x = PI / 2; a.position.y = y; g.add(a); return g; }
+const canvasTex = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new G3.T.CanvasTexture(c); t.anisotropy = 4; return { c, g: c.getContext('2d'), t }; };
+// tubo fino em linha poligonal, com juntas arredondadas
+const lineTo = (grp, pts, r, m) => { const { T, rod, mesh } = G3; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 1e-4) grp.add(rod(a, b, r, m, 8)); } for (const p of pts.slice(1, -1)) grp.add(mesh(new T.SphereGeometry(r, 8, 6), m, p[0], p[1], p[2])); };
+const disposeG = g => g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+const rgb = a => `rgb(${Math.round(a[0] * 255)},${Math.round(a[1] * 255)},${Math.round(a[2] * 255)})`;
+// ===================================================================== aba Leito
+Tabs.leito = (() => {
+  const me = {}; let v, S, play = true, cut = true, path = true, o, dm, rp = {}, pkey = '', rkey = '', parts, tr, rig, pathMesh, gs = [], tx, lcd, lcdTxt = '', fm;
+  const NT = 520, c3 = [0, 0, 0], HEAD = .3, YC = 1.75, RG = .3, pool = [];
+  const ex1 = { lv: Math.log10(.411), ld: Math.log10(3.36), eps: .365, phi: 1, L: .5, lD: Math.log10(.0508), fl: 'soja', so: 'carvao' };
+  const sits = [['Água em areia', 'Filtro comum: regime de transição', { lv: -2.3, ld: -.15, eps: .40, phi: .75, L: 1, lD: Math.log10(.3), fl: 'agua', so: 'areia', dir: 'down' }],
+    ['Óleo em carvão (Ex. 1)', 'Um dos quatro tubos de 2 in, com fluido viscoso', { ...ex1, dir: 'down' }],
+    ['Ar em esferas de vidro', 'Gás rápido: a parcela cinética domina', { lv: Math.log10(.8), ld: Math.log10(4), eps: .40, phi: 1, L: 1, lD: Math.log10(.1), fl: 'ar', so: 'vidro', dir: 'down' }],
+    ['Areia fina', 'Partículas pequenas: regime laminar e muita perda de carga', { lv: -3, ld: Math.log10(.2), eps: .40, phi: .8, L: 1, lD: Math.log10(.3), fl: 'agua', so: 'areia', dir: 'down' }],
+    ['Leito adensado', 'A porosidade cai e a queda de pressão sobe', { eps: .34 }],
+    ['Ex. 1 com fluxo ascendente', 'A tela de retenção segura o leito', { ...ex1, dir: 'up' }]];
+  const apply = p => { Object.assign(B, p); me.sync(); me.upd(); };
+  me.sync = () => { S.set(B); $('#lFl').value = B.fl; $('#lSo').value = B.so; seg.set('#lDir', B.dir); };
+  // traçador alongado no sentido do escoamento
+  const putS = (m, i, x, y, z, s, h) => { const a = m.instanceMatrix.array, k = i * 16; a.fill(0, k, k + 16); a[k] = a[k + 10] = s; a[k + 5] = h; a[k + 12] = x; a[k + 13] = y; a[k + 14] = z; a[k + 15] = 1; };
+  // tamanho do desenho: altura e diâmetro na proporção real. A altura na tela cresce com a raiz de L, e o desenho é reduzido se ficar largo demais
+  const dimsOf = () => { const L = B.L, D = 10 ** B.lD, s = Math.min(3.4 * Math.sqrt(L / 3) / L, 0.85 / (D / 2)), Hs = L * s, Rs = D / 2 * s; return { Hs, Rs, y0: YC - Hs / 2, yT: YC + Hs / 2 }; };
+  // mostrador do manômetro, com a mesma escala de cor da pressão
+  const drawDial = (gq, max) => { const g = gq.D.g, c = 128, a0 = PI * .75, sp = PI * 1.5, k = max < 1e3 ? 1 : max < 1e6 ? 1e3 : 1e6, un = k === 1 ? 'Pa' : k === 1e3 ? 'kPa' : 'MPa';
+    g.clearRect(0, 0, 256, 256); g.fillStyle = '#fbfbf7'; g.beginPath(); g.arc(c, c, 127, 0, 2 * PI); g.fill();
+    for (let i = 0; i < 48; i++) { scol(i / 47, c3); g.strokeStyle = rgb(c3); g.lineWidth = 15; g.beginPath(); g.arc(c, c, 104, a0 + sp * i / 48, a0 + sp * (i + 1) / 48 + .02); g.stroke(); }
+    g.strokeStyle = '#1d232a'; for (let i = 0; i <= 10; i++) { const a = a0 + sp * i / 10, M = i % 5 === 0, r2 = M ? 72 : 82; g.lineWidth = M ? 5 : 3; g.beginPath(); g.moveTo(c + 95 * Math.cos(a), c + 95 * Math.sin(a)); g.lineTo(c + r2 * Math.cos(a), c + r2 * Math.sin(a)); g.stroke(); }
+    g.fillStyle = '#1d232a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 25px Arial'; [[0, a0], [max / 2 / k, a0 + sp / 2], [max / k, a0 + sp]].forEach(([x, a]) => g.fillText(x ? sig(x, 2) : '0', c + 52 * Math.cos(a), c + 52 * Math.sin(a)));
+    g.font = 'bold 30px Arial'; g.fillText('P', c - 7, c + 66); g.font = 'bold 20px Arial'; g.fillText(gq.nm, c + 10, c + 74); g.font = '21px Arial'; g.fillText(un, c, c + 98); gq.D.t.needsUpdate = true; };
+  const drawLcd = (num, un) => { const g = lcd.g; g.fillStyle = '#2a3036'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#c4e3a4'; g.fillRect(30, 64, 196, 128); g.fillStyle = '#16240f'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 26px Arial'; g.fillText('ΔP', 128, 86); g.font = 'bold 56px Arial'; g.fillText(num, 128, 134); g.font = 'bold 24px Arial'; g.fillText(un, 128, 174); lcd.t.needsUpdate = true; };
+  const mkGauge = nm => { const { T, MT, cyl, box } = G3, gr = new T.Group(), D = canvasTex(256, 256), nd = new T.Group();
+    gr.add(cyl(RG, .12, MT.aco, 'z'));
+    const face = new T.Mesh(new T.CircleGeometry(RG * .9, 48), new T.MeshBasicMaterial({ map: D.t })); face.position.z = .062; gr.add(face);
+    nd.position.z = .07; nd.add(box(.024, RG * .8, .01, MT.vm, 0, RG * .28, 0), cyl(.032, .02, MT.pr, 'z')); gr.add(nd);
+    const rim = new T.Mesh(new T.TorusGeometry(RG * .92, .022, 8, 48), MT.aco); rim.position.z = .06; gr.add(rim);
+    gr.rotation.y = .42; return { gr, D, nd, nm, val: 0, max: -1 }; };
+  // transmissor de pressão diferencial: corpo com as duas tomadas e cabeçote com visor
+  const mkTx = () => { const { T, MT, cyl, box } = G3, gr = new T.Group(), hd = new T.Group();
+    gr.add(box(.34, .36, .26, MT.azul, 0, -.13, 0), box(.4, .07, .32, MT.aco, 0, -.34, 0), cyl(.05, .14, MT.azulE, 'y', 0, .1, 0));
+    for (const y of [-.04, -.22]) gr.add(cyl(.03, .06, MT.aco, 'x', -.19, y, 0));
+    hd.position.y = .36; hd.rotation.y = .42; hd.add(cyl(.25, .16, MT.azulE, 'z'));
+    lcd = canvasTex(256, 256); const f = new T.Mesh(new T.CircleGeometry(.22, 40), new T.MeshBasicMaterial({ map: lcd.t })); f.position.z = .081; hd.add(f); gr.add(hd); return gr; };
+  // coluna, telas, tubulação, tomadas de pressão e cotas: refeitos quando muda L ou D
+  const buildRig = () => { const d = dm, key = d.Hs.toFixed(3) + ',' + d.Rs.toFixed(3); if (key === rkey) return; rkey = key;
+    const { T, MT, cyl, lathe, rod, pipe, mesh } = G3, sc = v.scene; if (rig) { sc.remove(rig); disposeG(rig); } rig = new T.Group(); sc.add(rig);
+    const { Hs, Rs, y0, yT } = d, yV = yT + HEAD, hc = clamp(.2 + Rs * .15, .2, .36), pr = clamp(Rs * .55, .035, .11), nk = Math.min(.14, Rs * .7);
+    rp = { Hs, Rs };
+    rp.glassF = lathe([[Rs, y0 - .02], [Rs, yV]], MT.vidro, false); rp.glassH = lathe([[Rs, y0 - .02], [Rs, yV]], MT.vidro, true);
+    const hp = [[0, yT + .02], [Rs - .015, yT + .02], [Rs - .015, yV], [0, yV]]; rp.hdF = lathe(hp, fm, false); rp.hdH = lathe(hp, fm, true);
+    const top = [[Rs, yV], [nk + (Rs - nk) * .45, yV + hc * .62], [nk, yV + hc]]; rp.topF = lathe(top, MT.aco, false); rp.topH = lathe(top, MT.aco, true);
+    rig.add(rp.glassF, rp.glassH, rp.hdF, rp.hdH, rp.topF, rp.topH, lathe([[Rs, y0], [nk + (Rs - nk) * .45, y0 - hc * .62], [nk, y0 - hc]], MT.aco, false));
+    for (const y of [y0, yV]) { const a = new T.Mesh(new T.TorusGeometry(Rs + .03, Math.min(.05, Rs * .25), 10, 56), MT.azul); a.rotation.x = PI / 2; a.position.y = y; rig.add(a); }
+    const n = clamp(Math.round(Rs * 8), 2, 6); rig.add(gridMesh(Rs, y0, n), gridMesh(Rs, yT, n));
+    rp.yIn = yV + hc + .3; rp.yOut = y0 - hc - .3; rp.xP = -Rs - .95;
+    rig.add(pipe([[0, yV + hc - .02, 0], [0, rp.yIn, 0], [rp.xP, rp.yIn, 0]], pr, MT.azul, .2), pipe([[0, y0 - hc + .02, 0], [0, rp.yOut, 0], [rp.xP, rp.yOut, 0]], pr, MT.azul, .2));
+    for (const y of [rp.yIn, rp.yOut]) rig.add(cyl(pr * 1.8, .08, MT.azulE, 'x', rp.xP, y, 0));
+    // tomadas de pressão nas duas extremidades do leito, ligadas aos manômetros e ao transmissor
+    const t1 = yT - Math.min(.06, Hs * .25), t2 = y0 + Math.min(.06, Hs * .25), xg = Rs + .4, xa1 = Rs + .66, xa2 = Rs + .78, xt = Rs + 1.08, im = MT.aco, ir = .02;
+    for (const y of [t1, t2]) rig.add(cyl(.032, .1, im, 'x', Rs + .03, y, 0));
+    lineTo(rig, [[Rs, t1, 0], [xa1, t1, 0], [xa1, YC - .04, 0], [xt - .2, YC - .04, 0]], ir, im);
+    lineTo(rig, [[Rs, t2, 0], [xa2, t2, 0], [xa2, YC - .22, 0], [xt - .2, YC - .22, 0]], ir, im);
+    rp.g1 = t1 + .22 + RG; rp.g2 = t2 - .22 - RG; lineTo(rig, [[xg, t1, 0], [xg, rp.g1 - RG + .01, 0]], ir, im); lineTo(rig, [[xg, t2, 0], [xg, rp.g2 + RG - .01, 0]], ir, im);
+    rig.add(mesh(new T.SphereGeometry(ir * 1.6, 8, 6), im, xg, t1, 0), mesh(new T.SphereGeometry(ir * 1.6, 8, 6), im, xg, t2, 0));
+    gs[0].gr.position.set(xg, rp.g1, 0); gs[1].gr.position.set(xg, rp.g2, 0); tx.position.set(xt, YC, 0); rp.xg = xg; rp.xt = xt;
+    // cotas de L e de D
+    const cm = MT.pr, cr = .007, xc = -Rs - .3, yD = rp.yOut - .32, sl = (x, y) => rig.add(rod([x - .045, y - .045, 0], [x + .045, y + .045, 0], cr * 1.3, cm, 4));
+    rig.add(rod([xc, y0, 0], [xc, yT, 0], cr, cm, 4), rod([-Rs - .04, y0, 0], [xc - .07, y0, 0], cr * .8, cm, 4), rod([-Rs - .04, yT, 0], [xc - .07, yT, 0], cr * .8, cm, 4)); sl(xc, y0); sl(xc, yT);
+    rig.add(rod([-Rs, yD, 0], [Rs, yD, 0], cr, cm, 4), rod([-Rs, y0 - .06, 0], [-Rs, yD - .07, 0], cr * .8, cm, 4), rod([Rs, y0 - .06, 0], [Rs, yD - .07, 0], cr * .8, cm, 4)); sl(-Rs, yD); sl(Rs, yD); rp.xc = xc; rp.yD = yD;
+    // caminho tortuoso desenhado na frente do leito
+    const w1 = 2 * PI * Math.max(1.3, .8 * Hs), A = Math.min(1, Rs / .8), pf = u => [(.24 * Math.sin(u * w1) + .1 * Math.sin(u * w1 * 2.4 + 1)) * A, y0 + .03 + (Hs - .06) * (1 - u), Rs + .03];
+    const pts = []; for (let i = 0; i <= 120; i++) pts.push(new T.Vector3(...pf(i / 120))); pathMesh = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 300, Math.min(.022, Rs * .1), 8), MT.neon); rig.add(pathMesh); rp.pathPt = pf(.72);
+  };
+  const build = () => {
+    v = view('L', { th: .42, ph: .16, d: 11.8, t: [.3, 1.62, 0], w: 1.0 }); me.v = v; if (!v.scene) return;
+    const { T } = G3, sc = v.scene;
+    fm = new T.MeshLambertMaterial({ color: 0x6db9ea, transparent: true, opacity: .4, depthWrite: false, side: T.DoubleSide });
+    gs = [mkGauge('1'), mkGauge('2')]; for (const g of gs) sc.add(g.gr); tx = mkTx(); sc.add(tx);
+    parts = G3.cloud(6500, 1, new T.IcosahedronGeometry(1, 2)); sc.add(parts);
+    tr = G3.cloud(NT, 1, new T.IcosahedronGeometry(1, 1)); tr.material = new T.MeshBasicMaterial({ color: 0xffffff }); sc.add(tr);
+    const q = rng(11); for (let i = 0; i < NT; i++) { const a = q() * 2 * PI, rr = Math.sqrt(q()); pool.push({ x: Math.cos(a) * rr, z: Math.sin(a) * rr, s: q(), ph: q() * 6.28, fr: 7 + q() * 5, am: .05 + q() * .05 }); }
+    v.labels = () => { if (!o || !rp.Hs) return []; const d = dm, up = B.dir === 'up', P1 = up ? 0 : o.dP, P2 = up ? o.dP : 0, a = [
+      [up ? 'Saída' : 'Entrada do fluido', [rp.xP, rp.yIn, 0], 'l'], ['Tela de retenção', [-d.Rs * .8, d.yT, 0], 'l'], ['Leito fixo de partículas', [-d.Rs * .45, d.y0 + d.Hs * .6, 0], 'l'], ['Tela de suporte', [-d.Rs * .8, d.y0, 0], 'l'], [up ? 'Entrada do fluido' : 'Saída', [rp.xP, rp.yOut, 0], 'l'],
+      [`Manômetro P<sub>1</sub><br><b>${fPs(P1)}</b>`, [rp.xg + RG * .7, rp.g1 + RG * .5, 0], 'r'], [`Transmissor de ΔP<br><b>${fPs(o.dP)}</b>`, [rp.xt + .22, YC + .36, 0], 'r'], [`Manômetro P<sub>2</sub><br><b>${fPs(P2)}</b>`, [rp.xg + RG * .7, rp.g2 - RG * .5, 0], 'r'],
+      [`L = ${nf(B.L, 2)} m`, [rp.xc, YC - .12, 0], 'c'], [`D = ${fDc(10 ** B.lD)}`, [0, rp.yD - .3, 0], 'c']];
+      if (path) a.splice(3, 0, ['Caminho tortuoso, L<sub>e</sub> &gt; L', rp.pathPt, 'l']); return a; };
+  };
+  // as partículas não se movem: só são recolocadas quando muda o tamanho, a forma, o material, o corte ou as dimensões do leito
+  const layout = () => { if (!parts) return; const d = dm, dp = 10 ** B.ld; let r = Math.min(clamp(.078 * Math.pow(dp, .42), .045, .15), d.Rs / 4, d.Hs / 3.2);
+    const key = [r.toFixed(4), B.eps.toFixed(3), B.phi.toFixed(2), B.so, cut, d.Hs.toFixed(3), d.Rs.toFixed(3)].join(); if (key === pkey) return; pkey = key;
+    let p = []; for (let it = 0; it < 14; it++) { p = packing(d.Rs, d.Hs, r, B.eps, 5); p = cut ? p.filter(a => a[2] < r * .4) : p.filter(a => Math.hypot(a[0], a[2]) > d.Rs - 3.2 * r); if (p.length <= 6500) break; r *= Math.max(1.05, Math.pow(p.length / 6500, .4)); }
+    parts.geometry = B.phi < .93 ? (me.gi || (me.gi = new G3.T.DodecahedronGeometry(1, 0))) : p.length > 3500 ? (me.g1 || (me.g1 = new G3.T.IcosahedronGeometry(1, 1))) : (me.g2 || (me.g2 = new G3.T.IcosahedronGeometry(1, 2)));
+    const col = new G3.T.Color(SO[B.so].c), q = rng(3), a = parts.instanceColor.array, ob = new G3.T.Object3D(), sh = .84 + .16 * B.phi;
+    p.forEach((s, i) => { const k2 = .82 + .36 * q(), rs = r * s[3] * sh; a[i * 3] = col.r * k2; a[i * 3 + 1] = col.g * k2; a[i * 3 + 2] = col.b * k2; ob.position.set(s[0], d.y0 + Math.min(s[1], d.Hs - rs), s[2]); ob.rotation.set(q() * 6.28, q() * 6.28, q() * 6.28); ob.scale.setScalar(rs); ob.updateMatrix(); parts.setMatrixAt(i, ob.matrix); });
+    G3.flush(parts, p.length); me.np = p.length; me.rp = r; };
+  me.upd = () => {
+    o = calc(); dm = dimsOf(); const up = B.dir === 'up', smax = nice(Math.max(o.dP, 1)); me.smax = smax; $('#lMax').textContent = fPs(smax); bedKpis(o);
+    head('Escoamento em leito fixo', up ? 'Escoamento ascendente: o leito fica preso entre a tela de suporte e a tela de retenção' : 'As partículas ficam paradas e o fluido perde pressão ao atravessar os canais entre elas');
+    const pv = 100 * o.dv / o.dP;
+    html('#lBar', `<div style="display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid var(--rule)"><div style="width:${pv}%;background:var(--s3)"></div><div style="flex:1;background:var(--s2)"></div></div><p class="read"><b style="color:var(--s3)">Viscosa: ${fPs(o.dv)} (${nf(pv, 0)}%)</b><br><b style="color:var(--s2)">Cinética: ${fPs(o.di)} (${nf(100 - pv, 0)}%)</b></p>`);
+    let m = `Regime <b>${regime(o.Re)}</b> (Re<sub>p</sub> = ${sig(o.Re, 2)}). A queda de pressão equivale a <b>${sig(o.dP / (o.f.r * G), 3)} m</b> de coluna do próprio fluido. `;
+    if (!up) m += 'O escoamento descendente empurra as partículas contra a tela de suporte.';
+    else if (o.dP < o.W) m += `O peso aparente do leito (${fPs(o.W)}) é maior que a queda de pressão, então as partículas ficariam paradas mesmo sem a tela de retenção. Sem ela, começariam a subir com v<sub>s</sub> = ${sig(o.vW * 100, 2)} cm/s.`;
+    else m += `A queda de pressão é ${sig(o.dP / o.W, 2)} vezes o peso aparente do leito (${fPs(o.W)}). Quem mantém o leito fixo é a <b>tela de retenção</b>. Sem ela, as partículas subiriam a partir de v<sub>s</sub> = ${sig(o.vW * 100, 2)} cm/s.`;
+    html('#lMsg', m);
+    const xm = Math.min(1, Math.max(o.v * 1.8, 2e-4)), T_ = [], A = [], C = [];
+    for (let i = 0; i <= 100; i++) { const x = xm * i / 100, e = erg(x, o.d, B.phi, B.eps, o.f.r, o.f.u); A.push([x * 100, e.a * B.L / 1000]); C.push([x * 100, e.b * B.L / 1000]); T_.push([x * 100, e.t * B.L / 1000]); }
+    const ym = nice(Math.max(T_[100][1], up ? o.W * 1.25 / 1000 : 0));
+    legend('#lgL1', [['Total (Ergun)', 'var(--s1)'], ['Parcela viscosa', 'var(--s3)', 1], ['Parcela cinética', 'var(--s2)', 1], ...(up ? [['Peso aparente do leito', 'var(--mut)', 1]] : [])]);
+    chart('#chL1', { x: [0, xm * 100], y: [0, ym], xt: 'Velocidade superficial (cm/s)', yt: 'ΔP (kPa)', s: [{ p: A, c: 'var(--s3)', dash: '6 4', w: 1.8 }, { p: C, c: 'var(--s2)', dash: '6 4', w: 1.8 }, ...(up ? [{ p: [[0, o.W / 1000], [xm * 100, o.W / 1000]], c: 'var(--mut)', dash: '2 4', w: 1.8 }] : []), { p: T_, c: 'var(--s1)', w: 2.8 }, { p: [[o.v * 100, o.dP / 1000]], c: 'var(--hot)', w: 0, dots: 7 }], tip: x => `${sig(x, 3)} cm/s: <b>${fPs(erg(x / 100, o.d, B.phi, B.eps, o.f.r, o.f.u).t * B.L)}</b>` });
+    const pr = x => o.dP * (1 - x / B.L) / 1000;
+    chart('#chL2', { x: [0, B.L], y: [0, nice(o.dP / 1000)], xt: 'Distância a partir da entrada do leito (m)', yt: 'Pressão acima da saída (kPa)', s: [{ p: [[0, pr(0)], [B.L, 0]], c: 'var(--s1)', w: 2.8 }, { p: [0, 1, 2, 3, 4].map(i => [i / 4 * B.L, pr(i / 4 * B.L)]), c: 'var(--s1)', w: 0, dots: 5.5 }] });
+    if (v && v.scene) { buildRig(); layout();
+      rp.glassF.visible = rp.hdF.visible = rp.topF.visible = !cut; rp.glassH.visible = rp.hdH.visible = rp.topH.visible = cut; pathMesh.visible = path;
+      scol(up ? 0 : o.dP / smax, c3); fm.color.setRGB(c3[0], c3[1], c3[2]);
+      for (const g of gs) if (g.max !== smax) { drawDial(g, smax); g.max = smax; }
+      const p = fP(o.dP), t = p.join(' '); if (t !== lcdTxt) { lcdTxt = t; drawLcd(p[0], p[1]); } }
+  };
+  me.init = () => {
+    S = sliders('#lS', bedSliders.map(s => ({ ...s })), id => { B[id] = S[id]; me.upd(); });
+    for (const [sel, obj] of [['#lFl', FL], ['#lSo', SO]]) { $(sel).innerHTML = Object.entries(obj).map(([k, x]) => `<option value="${k}">${x.n}</option>`).join(''); $(sel).addEventListener('change', e => { B[sel === '#lFl' ? 'fl' : 'so'] = e.target.value; me.upd(); }); }
+    seg('#lDir', x => { B.dir = x; me.upd(); });
+    html('#lSit', sits.map((s, i) => `<button data-i="${i}"><b>${s[0]}</b><span>${s[1]}</span></button>`).join('')); $('#lSit').addEventListener('click', e => { const b = e.target.closest('button'); if (b) apply(sits[+b.dataset.i][2]); });
+    build();
+    toggle('#bPauseL', x => play = !x); toggle('#bCutL', x => { cut = x; me.upd(); }); toggle('#bPathL', x => { path = x; me.upd(); }); toggle('#bLabL', x => v.showL = x); $('#bHomeL').onclick = () => v.reset && v.reset();
+  };
+  me.show = () => { setHash('#leito'); me.sync(); me.upd(); }; me.resize = () => me.upd();
+  // só o fluido se move: traços pelos poros, coloridos pela pressão local. Os ponteiros dos manômetros acompanham a pressão
+  me.tick = dt => { if (!v || !v.scene || !o || !rp.Hs) return; const d = dm, up = B.dir === 'up', sp = clamp(.32 * (Math.log10(o.v) + 4.15), .05, 1.4), col = tr.instanceColor.array;
+    const Rr = d.Rs * .92, ws = Math.min(1, d.Rs / .6), ts = clamp(Math.min(d.Rs / .3, d.Hs / .5), .35, 1), n = clamp(Math.round(NT * Math.sqrt(d.Hs * d.Rs / 1.7)), 60, NT);
+    for (let i = 0; i < n; i++) { const p = pool[i]; if (play) p.s = (p.s + dt * sp / Math.max(.8, d.Hs)) % 1; const u = up ? p.s : 1 - p.s, y = d.y0 + .03 + u * (d.Hs - .06);
+      let x = p.x * Rr + p.am * ws * Math.sin(y * p.fr / ws + p.ph), z = p.z * Rr + p.am * ws * Math.cos(y * p.fr * .8 / ws + p.ph); const rr = Math.hypot(x, z); if (rr > Rr) { x *= Rr / rr; z *= Rr / rr; } if (cut && z > .02) z = .02 + (i % 7) * .012 * ws;
+      scol((up ? 1 - u : u) * o.dP / me.smax, c3); col[i * 3] = c3[0]; col[i * 3 + 1] = c3[1]; col[i * 3 + 2] = c3[2]; putS(tr, i, x, y, z + (cut ? .06 * ws : 0), .021 * ts, .062 * ts); }
+    G3.flush(tr, n);
+    const tg = [up ? 0 : o.dP, up ? o.dP : 0]; gs.forEach((g, i) => { g.val += (tg[i] - g.val) * Math.min(1, dt * 6); const a = PI * .75 + PI * 1.5 * clamp(g.val / me.smax, 0, 1.03); g.nd.rotation.z = -a - PI / 2; });
+    v.draw(); };
+  return me; })();
+// ===================================================================== aba Ergun
+Tabs.ergun = (() => {
+  const me = {}; let S;
+  me.upd = () => {
+    const o = calc({ ...B, dir: 'down' }); bedKpis(o); head('Equação de Ergun', 'A perda viscosa e a perda cinética se somam, e cada uma domina numa faixa de velocidade');
+    $('#eFl').textContent = `Fluido: ${o.f.n}. Para mudar o fluido, use a aba Leito.`;
+    const P = [], A = [], C = []; for (let i = 0; i <= 80; i++) { const x = 10 ** (-4 + i / 20), e = erg(x, o.d, B.phi, B.eps, o.f.r, o.f.u); P.push([x, e.t]); A.push([x, e.a]); C.push([x, e.b]); }
+    const g = o.dP / B.L, lo = 10 ** Math.floor(Math.log10(Math.min(P[0][1], g))), hi = 10 ** Math.ceil(Math.log10(P[P.length - 1][1]));
+    chart('#chE1', { x: [1e-4, 1], y: [lo, hi], xlog: 1, ylog: 1, xt: 'Velocidade superficial (m/s)', yt: 'ΔP/L (Pa/m)', s: [{ p: A.filter(q => q[1] >= lo && q[1] <= hi), c: 'var(--s3)', dash: '6 4', w: 1.8 }, { p: C.filter(q => q[1] >= lo && q[1] <= hi), c: 'var(--s2)', dash: '6 4', w: 1.8 }, { p: P, c: 'var(--s1)', w: 2.8 }, { p: [[o.v, g]], c: 'var(--hot)', w: 0, dots: 7 }], tip: x => `${sig(x, 2)} m/s: <b>${fPs(erg(x, o.d, B.phi, B.eps, o.f.r, o.f.u).t)}/m</b>` });
+    const R1 = o.Re / (1 - B.eps), fp = R => 150 / R + 1.75, E = [], V = [], K = []; for (let i = 0; i <= 100; i++) { const x = 10 ** (-1 + i / 20); E.push([x, fp(x)]); V.push([x, 150 / x]); K.push([x, 1.75]); }
+    chart('#chE2', { x: [.1, 1e4], y: [1, 1e3], xlog: 1, ylog: 1, xt: 'Reynolds modificado, Re*', yt: 'Fator de atrito do leito, f', s: [{ p: V.filter(q => q[1] >= 1 && q[1] <= 1000), c: 'var(--s3)', dash: '6 4', w: 1.8 }, { p: K, c: 'var(--s2)', dash: '6 4', w: 1.8 }, { p: E.filter(q => q[1] <= 1000), c: 'var(--s1)', w: 2.8 }, { p: R1 >= .1 && R1 <= 1e4 ? [[R1, fp(R1)]] : [], c: 'var(--hot)', w: 0, dots: 7 }], tip: x => `Re* = ${sig(x, 2)}: <b>f = ${sig(fp(x), 3)}</b>` });
+    const Ep = []; for (let e = .30; e <= .6501; e += .005) Ep.push([e, erg(o.v, o.d, B.phi, e, o.f.r, o.f.u).t * B.L / 1000]);
+    chart('#chE3', { x: [.30, .65], y: [0, nice(Ep[0][1])], xt: 'Porosidade, ε', yt: 'ΔP (kPa)', s: [{ p: Ep, c: 'var(--s1)', w: 2.8 }, { p: [[B.eps, o.dP / 1000]], c: 'var(--hot)', w: 0, dots: 7 }], tip: x => `ε = ${nf(x, 3)}: <b>${fPs(erg(o.v, o.d, B.phi, x, o.f.r, o.f.u).t * B.L)}</b>` });
+    const q = erg(o.v, o.d, B.phi, B.eps - .02, o.f.r, o.f.u).t / (o.dP / B.L); html('#eEps', `Se a porosidade cair de ${nf(B.eps, 3)} para ${nf(B.eps - .02, 3)}, a queda de pressão aumenta <b>${nf(100 * (q - 1), 0)}%</b>.`);
+    const Dp = []; for (let i = 0; i <= 80; i++) { const d = 10 ** (-1 + i / 40); Dp.push([d, erg(o.v, d / 1000, B.phi, B.eps, o.f.r, o.f.u).t * B.L]); }
+    chart('#chE4', { x: [.1, 10], y: [10 ** Math.floor(Math.log10(Dp[80][1])), 10 ** Math.ceil(Math.log10(Dp[0][1]))], xlog: 1, ylog: 1, xt: 'Diâmetro da partícula (mm)', yt: 'ΔP (Pa)', s: [{ p: Dp, c: 'var(--s1)', w: 2.8 }, { p: [[o.d * 1000, o.dP]], c: 'var(--hot)', w: 0, dots: 7 }], tip: x => `${sig(x, 2)} mm: <b>${fPs(erg(o.v, x / 1000, B.phi, B.eps, o.f.r, o.f.u).t * B.L)}</b>` });
+    const pv = 100 * o.dv / o.dP; html('#eMsg', `Re<sub>p</sub> = <b>${sig(o.Re, 2)}</b>, regime ${regime(o.Re)}. O termo viscoso vale <b>${nf(pv, 0)}%</b> do total. A razão entre o termo cinético e o viscoso é Re<sub>p</sub>/[85,7(1 − ε)] = <b>${sig(o.di / o.dv, 2)}</b>.`);
+  };
+  me.init = () => { S = sliders('#eS', bedSliders.map(s => ({ ...s })), id => { B[id] = S[id]; me.upd(); }); };
+  me.show = () => { setHash('#ergun'); S.set(B); me.upd(); }; me.resize = () => me.upd(); me.tick = () => { };
+  return me; })();
+// ===================================================================== aba Permeâmetro
+const EX7 = [[6.33, 4.69], [7.47, 6.24], [10.2, 10.4], [12.7, 15.2], [15.2, 21.2], [17.7, 28.0], [20.3, 35.9], [23.9, 48.9]];
+Tabs.permeametro = (() => {
+  const me = {}; let v, S, play = true, am = 0, data = [], grains, trc, pool = [], M = { t: 0 }; const q = rng(77), cur = { dh: 0, fy: -1.22, w: 0 }, c3 = [0, 0, 0];
+  const mk = (n, k, c, col, txt) => ({ n, k, c, col, txt });
+  const AM = [mk('Areia consolidada', 6.87e-10, 1.23, 0xa98a56, 'Areia −14+20 consolidada com 5% de araldite, ε = 0,37.'), mk('Areia solta', perm(1.015e-3, 1, .37), cErgun(.37), 0xd3b57e, 'Areia solta −14+20, considerada esférica (ϕ = 1), ε = 0,37.'), mk('Amostra desconhecida', 4.2e-10, .86, 0x7f8c74, 'Material desconhecido. Meça pelo menos cinco vazões e calcule k e c.')];
+  const L = .021, MU = 1.18e-3, RHO = 1000, AREA = 16.8e-4, KH = (13600 - 1000) * G / 100; // KH: Pa por cm de leitura (mercúrio sob água)
+  const dPa = (vc, a = AM[am]) => L * grad(vc / 100, a.k, a.c, RHO, MU); // Pa
+  // geometria da cena: célula com a amostra no centro, rotâmetro à esquerda e manômetro em U à direita
+  const RC = .55, YS = .5, YT = .25, CT = 1.1, CB = -1.0, XR = -1.45, XV = -2.2, XE = -2.7, YF = -1.55, XM1 = 1.55, XM2 = 2.05, Y0M = -.55, UM = .035, YBM = -1.75, YTM = 1.0, QMAX = 30;
+  const QL = vc => vc * AREA * 1e4 * 60 / 1000; // L/min
+  const fyQ = Q => -1.22 + 2.15 * clamp(Q / QMAX, 0, 1);
+  const fit = () => { if (data.length < 2) return null; const p = data.map(d => [d[0] / 100, d[1] * CMHG / L / (d[0] / 100)]), n = p.length, mx = p.reduce((s, a) => s + a[0], 0) / n, my = p.reduce((s, a) => s + a[1], 0) / n, sxx = p.reduce((s, a) => s + (a[0] - mx) ** 2, 0); if (sxx < 1e-10) return null; const b = p.reduce((s, a) => s + (a[0] - mx) * (a[1] - my), 0) / sxx, a0 = my - b * mx, ssr = p.reduce((s, a) => s + (a[1] - a0 - b * a[0]) ** 2, 0), sst = p.reduce((s, a) => s + (a[1] - my) ** 2, 0); return { a: a0, b, p, R2: 1 - ssr / (sst || 1), k: MU / a0, c: b * Math.sqrt(MU / a0) / RHO }; };
+  me.paint = () => { if (!grains) return; const col = new G3.T.Color(AM[am].col), a = grains.instanceColor.array, r = rng(8); for (let i = 0; i < grains.count; i++) { const k = .8 + .4 * r(); a[i * 3] = col.r * k; a[i * 3 + 1] = col.g * k; a[i * 3 + 2] = col.b * k; } grains.instanceColor.needsUpdate = true; };
+  me.upd = () => {
+    const vc = S.v, Pa = dPa(vc), dh = Pa / KH, f = fit(), ok = f && f.a > 0 && f.b > 0 && data.length > 2;
+    head('Permeametria', 'A queda de pressão medida em várias vazões fornece a permeabilidade k e o fator c');
+    kpis([['Vazão', nf(QL(vc), 1), 'L/min'], ['Leitura, Δh', nf(dh, 1), 'cm'], ['ΔP', nf(Pa / CMHG, 1), 'cmHg'], ['Permeabilidade, k', ok ? sci(f.k) : '–', 'm²'], ['Fator c', ok ? nf(f.c, 2) : '–', '']]);
+    html('#pRd', `Δh = ${nf(dh, 1)} cm → ΔP = ${nf(Pa / CMHG, 1)} cmHg = ${fPs(Pa)}`);
+    html('#pInfo', AM[am].txt + ' As tomadas de pressão ficam dentro do meio poroso, a L = 2,1 cm uma da outra. Área de 16,8 cm² e água com μ = 1,18 cP. No manômetro há água sobre o mercúrio, então ΔP = Δh(ρ<sub>Hg</sub> − ρ<sub>água</sub>)g: cada centímetro de leitura vale 1236 Pa.');
+    html('#pTab', `<tr><th>v<sub>s</sub> (cm/s)</th><th>Δh (cm)</th><th>ΔP (cmHg)</th><th>(ΔP/L)/v<sub>s</sub> (10⁶ Pa·s/m²)</th></tr>` + (data.length ? data.map(d => `<tr><td>${nf(d[0], 2)}</td><td>${nf(d[1] * CMHG / KH, 1)}</td><td>${nf(d[1], 2)}</td><td>${nf(d[1] * CMHG / L / (d[0] / 100) / 1e6, 2)}</td></tr>`).join('') : '<tr><td colspan="4">Ajuste a vazão e toque em Anotar ponto.</td></tr>'));
+    const xm = .27, pts = data.map(d => [d[0] / 100, d[1] * CMHG / L / (d[0] / 100) / 1e6]), ym = nice(Math.max(4, ...pts.map(p => p[1] * 1.15), f && f.a > 0 ? (f.a + f.b * xm) / 1e6 : 0));
+    chart('#chP1', { x: [0, xm], y: [0, ym], xt: 'Velocidade superficial (m/s)', yt: '(ΔP/L) / v (10⁶ Pa·s/m²)', s: [{ p: f ? [[0, f.a / 1e6], [xm, (f.a + f.b * xm) / 1e6]] : [], c: 'var(--s2)', w: 2.4 }, { p: pts, c: 'var(--s1)', w: 0, dots: 5.5 }], ex: (X, Y) => f && f.a > 0 ? `<text x="${X(0) + 8}" y="${Y(f.a / 1e6) + 18}">coef. linear μ/k</text>` : '' });
+    const curve = []; if (f && f.a > 0) for (let i = 0; i <= 60; i++) { const x = i * .45; curve.push([x, L * (f.a * x / 100 + f.b * (x / 100) ** 2) / CMHG]); }
+    chart('#chP2', { x: [0, 27], y: [0, nice(Math.max(10, ...data.map(d => d[1] * 1.15), Pa / CMHG * 1.15))], xt: 'Velocidade superficial (cm/s)', yt: 'ΔP (cmHg)', s: [{ p: curve, c: 'var(--s2)', w: 2.2 }, { p: data.slice().sort((a, b) => a[0] - b[0]), c: 'var(--s1)', w: 0, dots: 5.5 }, { p: [[vc, Pa / CMHG]], c: 'var(--hot)', w: 0, dots: 7 }] });
+    html('#pRes', !f ? '<p>Anote ao menos três pontos, bem espaçados.</p>' : f.a <= 0 || f.b <= 0 ? '<p>O ajuste não deu coeficientes positivos. Anote pontos mais afastados entre si.</p>' : `<p class="eq">Reta ajustada: (ΔP/L)/v = ${sig(f.a / 1e6, 3)}·10⁶ + ${sig(f.b / 1e6, 3)}·10⁶ v &nbsp;(R² = ${nf(f.R2, 4)})</p><p class="eq">k = μ/a = 1,18·10⁻³/(${sig(f.a / 1e6, 3)}·10⁶) = <b>${sci(f.k)} m²</b></p><p class="eq">c = b·√k/ρ = ${sig(f.b / 1e6, 3)}·10⁶·${sci(Math.sqrt(f.k))}/${nf(RHO, 0)} = <b>${nf(f.c, 2)}</b></p>${data.length < 3 ? '<p>Com apenas dois pontos não há como avaliar o erro. Anote mais um.</p>' : ''}`);
+  };
+  // escala desenhada numa textura: lista de [y da cena, comprimento do traço, texto]
+  const board = (w, h, y0, y1, marks, title, side) => { const W = 256, H = Math.round(W * h / w), B_ = canvasTex(W, H), g = B_.g; g.fillStyle = '#fbfbf7'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = '#1d232a'; g.textBaseline = 'middle';
+    for (const [y, len, txt, red] of marks) { const py = (y1 - y) / (y1 - y0) * H; g.strokeStyle = red ? '#c2185b' : '#1d232a'; g.lineWidth = len > 40 ? 4 : 2.5; if (side === 'both') { g.beginPath(); g.moveTo(0, py); g.lineTo(len, py); g.moveTo(W, py); g.lineTo(W - len, py); g.stroke(); if (txt) { g.textAlign = 'center'; g.font = 'bold 40px Arial'; g.fillText(txt, W / 2, py); } } else { g.beginPath(); g.moveTo(0, py); g.lineTo(len, py); g.stroke(); if (txt) { g.textAlign = 'left'; g.font = 'bold 54px Arial'; g.fillText(txt, len + 14, py); } } }
+    if (title) { g.textAlign = 'center'; g.font = 'bold 40px Arial'; g.fillStyle = '#55606c'; g.fillText(title, W / 2, 34); }
+    B_.t.needsUpdate = true; const m = new G3.T.Mesh(new G3.T.PlaneGeometry(w, h), new G3.T.MeshBasicMaterial({ map: B_.t })); m.position.y = (y0 + y1) / 2; return m; };
+  const build = () => {
+    v = view('P', { th: .1, ph: .1, d: 9.6, t: [-.1, -.4, 0], w: 1.3 }); me.v = v; if (!v.scene) return;
+    const { T, MT, cyl, lathe, pipe, box, rod } = G3, sc = v.scene, pr = .07;
+    // célula com a amostra entre duas telas
+    sc.add(lathe([[RC, CB], [RC, CT]], MT.vidro, false), cyl(RC + .08, .07, MT.aco, 'y', 0, CT + .035, 0), cyl(RC + .08, .07, MT.aco, 'y', 0, CB - .035, 0));
+    const wat = new T.Mesh(new T.CylinderGeometry(RC - .012, RC - .012, CT - CB, 40, 1, true), MT.agua); wat.position.y = (CT + CB) / 2; sc.add(wat);
+    sc.add(gridMesh(RC, YS + .01, 4), gridMesh(RC, -YS - .01, 4));
+    grains = G3.cloud(1500, 1, new T.DodecahedronGeometry(1, 0)); sc.add(grains); { const p = packing(RC, 2 * YS, .05, .37, 9), r = rng(4), ob = new T.Object3D(); p.forEach((s, i) => { ob.position.set(s[0], s[1] - YS, s[2]); ob.rotation.set(r() * 6, r() * 6, r() * 6); ob.scale.setScalar(.05 * s[3]); ob.updateMatrix(); grains.setMatrixAt(i, ob.matrix); }); grains.count = p.length; grains.instanceMatrix.needsUpdate = true; } me.paint();
+    // tubulação: entrada, válvula, rotâmetro, topo da célula e saída
+    sc.add(pipe([[XE, YF, 0], [XR, YF, 0], [XR, -1.4, 0]], pr, MT.azul, .15), pipe([[XR, 1.1, 0], [XR, 1.5, 0], [0, 1.5, 0], [0, CT + .07, 0]], pr, MT.azul, .2), pipe([[0, CB - .07, 0], [0, -1.75, 0]], pr, MT.azul, .1), cyl(pr * 1.7, .07, MT.azulE, 'x', XE, YF, 0));
+    sc.add(cyl(.12, .34, MT.ferro, 'x', XV, YF, 0), cyl(.045, .3, MT.ferro, 'z', XV, YF, .17));
+    M.wheel = new T.Group(); M.wheel.position.set(XV, YF, .34); M.wheel.add(new T.Mesh(new T.TorusGeometry(.16, .022, 8, 32), MT.vm), cyl(.035, .05, MT.ferro, 'z')); for (let i = 0; i < 3; i++) { const a = i * 2 * PI / 3; M.wheel.add(rod([0, 0, 0], [.16 * Math.cos(a), .16 * Math.sin(a), 0], .013, MT.vm, 5)); } sc.add(M.wheel);
+    // rotâmetro: tubo cônico de vidro com o flutuador
+    const rt = lathe([[.075, -1.32], [.15, 1.02]], MT.vidro, false); rt.position.x = XR; sc.add(rt, cyl(.13, .1, MT.aco, 'y', XR, -1.36, 0), cyl(.19, .1, MT.aco, 'y', XR, 1.06, 0));
+    for (const dx of [-.23, .23]) sc.add(rod([XR + dx, -1.33, -.06], [XR + dx, 1.03, -.06], .014, MT.aco, 5));
+    M.float = lathe([[0, -.09], [.065, -.015], [.1, .01], [.1, .04], [0, .05]], MT.vm, false); sc.add(M.float);
+    const rm = []; for (let Qv = 0; Qv <= QMAX; Qv++) rm.push([fyQ(Qv) + .04, Qv % 5 ? 34 : 70, Qv % 10 ? '' : String(Qv)]);
+    const rs = board(.34, 2.42, -1.32, 1.1, rm, 'L/min'); rs.position.x = XR + .42; sc.add(rs);
+    // manômetro em U com água sobre o mercúrio e escala em centímetros
+    const lm = new T.MeshPhongMaterial({ color: 0x6f7a85, specular: 0xffffff, shininess: 120 }), wm = new T.MeshLambertMaterial({ color: 0x4aa3e8, transparent: true, opacity: .7 });
+    for (const x of [XM1, XM2]) sc.add(cyl(.062, YTM - YBM, MT.vidro, 'y', x, (YTM + YBM) / 2, 0));
+    const rb = (XM2 - XM1) / 2, bend = new T.Mesh(new T.TorusGeometry(rb, .062, 10, 28, PI), MT.vidro), bhg = new T.Mesh(new T.TorusGeometry(rb, .046, 10, 28, PI), lm); for (const b of [bend, bhg]) { b.rotation.z = PI; b.position.set((XM1 + XM2) / 2, YBM, 0); sc.add(b); }
+    M.hg = [cyl(.046, 1, lm, 'y'), cyl(.046, 1, lm, 'y')]; M.wa = [cyl(.046, 1, wm, 'y'), cyl(.046, 1, wm, 'y')]; sc.add(...M.hg, ...M.wa);
+    const mm = []; for (let h = -34; h <= 44; h++) mm.push([Y0M + h * UM, h % 10 ? (h % 5 ? 22 : 40) : 58, h % 10 ? '' : String(Math.abs(h)), h === 0]);
+    const ms = board(.92, YTM - YBM + .1, YBM - .05, YTM + .05, mm, '', 'both'); ms.position.set((XM1 + XM2) / 2, ms.position.y, -.1); sc.add(ms);
+    // cota da leitura Δh
+    const cx0 = XM1 - .12, cx1 = XM2 + .42; M.c1 = box(cx1 - cx0, .012, .012, MT.neon, 0, 0, 0); M.c2 = box(cx1 - cx0, .012, .012, MT.neon, 0, 0, 0); M.cv = box(.016, 1, .016, MT.neon, 0, 0, 0); M.cx = (cx0 + cx1) / 2; sc.add(M.c1, M.c2, M.cv);
+    // tomadas de pressão acima e abaixo da amostra, ligadas aos dois ramos do manômetro
+    lineTo(sc, [[RC, -YT, 0], [1.2, -YT, 0], [1.2, 1.2, 0], [XM1, 1.2, 0], [XM1, YTM, 0]], .03, MT.tubo);
+    lineTo(sc, [[RC, YT, 0], [1.0, YT, 0], [1.0, 1.42, 0], [XM2, 1.42, 0], [XM2, YTM, 0]], .03, MT.tubo);
+    for (const y of [YT, -YT]) sc.add(cyl(.04, .1, MT.aco, 'x', RC + .03, y, 0));
+    // cota da distância L entre as tomadas, que ficam dentro do meio poroso
+    sc.add(rod([RC + .3, -YT, .02], [RC + .3, YT, .02], .008, MT.pr, 4)); for (const y of [YT, -YT]) sc.add(rod([RC + .26, y - .04, .02], [RC + .34, y + .04, .02], .01, MT.pr, 4));
+    // traçadores do escoamento
+    trc = G3.cloud(260, 1, new T.IcosahedronGeometry(1, 1)); trc.material = new T.MeshBasicMaterial({ color: 0xffffff }); sc.add(trc);
+    const PL = [[XE, YF], [XR, YF], [XR, 1.5], [0, 1.5], [0, CT]]; M.seg = []; let acc = 0; for (let i = 1; i < PL.length; i++) { const l = Math.hypot(PL[i][0] - PL[i - 1][0], PL[i][1] - PL[i - 1][1]); M.seg.push([acc, l, PL[i - 1], PL[i]]); acc += l; } M.Lp = acc; M.Lt = acc + (CT - CB) + 1.35;
+    for (let i = 0; i < 260; i++) pool.push({ s: q(), a: q() * 2 * PI, r: Math.sqrt(q()) });
+    v.labels = () => [['Entrada de água', [XE, YF, 0], 'l'], ['Válvula', [XV, YF + .16, .34], 'l'], ['Amostra (meio poroso)', [-RC * .5, 0, 0], 'l'],
+      [`Rotâmetro<br><b>${nf(QL(S.v), 1)} L/min</b>`, [XR, 1.72, 0], 'c'], ['Saída', [0, -2.62, 0], 'c'], ['Tomadas de pressão, dentro do meio poroso', [RC + .02, YT, .05], 'l'], ['L = 2,1 cm', [RC + .3, -.12, 0], 'c'],
+      ['Manômetro de mercúrio', [(XM1 + XM2) / 2, 1.62, 0], 'c'], [`Leitura Δh = <b>${nf(cur.dh, 1)} cm</b>`, [(XM1 + XM2) / 2, -2.42, 0], 'c']];
+  };
+  me.init = () => {
+    S = sliders('#pS', [{ id: 'v', t: 'Abertura da válvula: velocidade superficial', min: 2, max: 25, step: .1, v: 8, f: x => nf(x, 1) + ' cm/s' }], () => me.upd());
+    seg('#pAm', x => { am = +x; data = []; me.paint(); me.upd(); });
+    $('#bAdd').onclick = () => { if (data.length >= 14) data.shift(); const dhR = Math.round(dPa(S.v) / KH * (1 + (q() - .5) * .04) * 10) / 10; data.push([+S.v.toFixed(2), +(dhR * KH / CMHG).toFixed(2)]); me.upd(); };
+    $('#bDel').onclick = () => { data = []; me.upd(); };
+    $('#bAula').onclick = () => { am = 0; seg.set('#pAm', 0); me.paint(); data = EX7.map(a => a.slice()); me.upd(); };
+    build(); toggle('#bPauseP', x => play = !x); toggle('#bLabP', x => v.showL = x); $('#bHomeP').onclick = () => v.reset && v.reset();
+  };
+  me.show = () => { setHash('#permeametro'); me.upd(); }; me.resize = () => me.upd();
+  me.tick = dt => { if (!v || !v.scene) return; const vc = S.v, Pa = dPa(vc), Pm = dPa(25), k = Math.min(1, dt * 4); if (play) M.t += dt;
+    cur.dh += (Pa / KH - cur.dh) * k; cur.fy += (fyQ(QL(vc)) - cur.fy) * k; cur.w += (vc / 25 * 2.5 * PI - cur.w) * k;
+    M.float.position.set(XR, cur.fy + .006 * Math.sin(M.t * 11), 0); M.wheel.rotation.z = -cur.w;
+    const yl = Y0M + cur.dh / 2 * UM, yr = Y0M - cur.dh / 2 * UM; [[XM1, yl], [XM2, yr]].forEach(([x, y], i) => { const h = Math.max(.001, y - YBM), w = Math.max(.001, YTM - y); M.hg[i].scale.y = h; M.hg[i].position.set(x, YBM + h / 2, 0); M.wa[i].scale.y = w; M.wa[i].position.set(x, y + w / 2, 0); });
+    M.c1.position.set(M.cx, yl, .07); M.c2.position.set(M.cx, yr, .07); M.cv.scale.y = Math.max(.001, yl - yr); M.cv.position.set(XM2 + .3, (yl + yr) / 2, .07);
+    const sp = (.35 + 1.7 * vc / 25) / M.Lt, col = trc.instanceColor.array, f = Pa / Pm;
+    for (let i = 0; i < pool.length; i++) { const p = pool[i]; if (play) p.s = (p.s + dt * sp) % 1; const a = p.s * M.Lt; let x, y, z, pr = 1;
+      if (a < M.Lp) { const s = M.seg.find(g => a < g[0] + g[1]) || M.seg[M.seg.length - 1], u = (a - s[0]) / s[1], j = .035 * p.r * Math.cos(p.a); x = lerp(s[2][0], s[3][0], u); y = lerp(s[2][1], s[3][1], u); z = .035 * p.r * Math.sin(p.a); if (s[2][0] === s[3][0]) x += j; else y += j; }
+      else if (a < M.Lp + CT - CB) { y = CT - (a - M.Lp); x = p.r * (RC - .07) * Math.cos(p.a); z = p.r * (RC - .07) * Math.sin(p.a); if (Math.abs(y) < YS) { x += .03 * Math.sin(y * 40 + p.a); pr = (y + YS) / (2 * YS); } else if (y < -YS) pr = 0; }
+      else { y = CB - (a - M.Lp - CT + CB); x = .03 * p.r * Math.cos(p.a); z = .03 * p.r * Math.sin(p.a); pr = 0; }
+      scol(pr * f, c3); col[i * 3] = c3[0]; col[i * 3 + 1] = c3[1]; col[i * 3 + 2] = c3[2]; G3.put(trc, i, x, y, z, .026); }
+    G3.flush(trc, pool.length);
+    v.draw(); };
+  return me; })();
+// ===================================================================== aba Projeto (exercícios)
+Tabs.projeto = (() => {
+  const me = {}; let ex = 1, val = {};
+  const n = (k) => { const x = val[ex][k]; return isFinite(x) && x > 0 ? x : NaN; };
+  const F = (id, t, v) => ({ id, t, v });
+  const eqs = a => a.map(s => `<p class="eq">${s}</p>`).join('');
+  const series = (fn, a, b, m = 60) => { const p = []; for (let i = 0; i <= m; i++) { const x = a + (b - a) * i / m; p.push([x, fn(x)]); } return p; };
+  const line = (x, y, fn, xt, yt, note) => { const s = series(fn, x * .02, x * 1.8); chart('#chJ', { x: [0, x * 1.8], y: [0, nice(Math.max(...s.map(q => q[1]).filter(isFinite), y * 1.1) || 1)], xt, yt, s: [{ p: s, c: 'var(--s1)', w: 2.8 }, { p: [[x, y]], c: 'var(--hot)', w: 0, dots: 7.5 }], tip: u => `${sig(u, 3)}: <b>${sig(fn(u), 3)}</b>` }); $('#jNote').innerHTML = note || ''; };
+  const EX = [
+    { n: 1, t: 'Óleo em carvão ativado', s: 'Exercício 1: perda de carga, permeabilidade e inversão do escoamento', f: [F('Q', 'Vazão (L/min)', 200), F('N', 'Tubos em paralelo', 4), F('D', 'Diâmetro do tubo (in)', 2), F('L', 'Comprimento (m)', .5), F('dp', 'Granulometria (mm)', 3.36), F('phi', 'Esfericidade', 1), F('eps', 'Porosidade', .365), F('mu', 'Viscosidade (cP)', 40), F('r', 'Densidade do óleo (kg/m³)', 919), F('rs', 'Densidade do carvão (kg/m³)', 1150)],
+      run() { const A = n('N') * PI * (n('D') * .0254) ** 2 / 4, v = n('Q') / 60000 / A, d = n('dp') / 1000, e = erg(v, d, n('phi'), n('eps'), n('r'), n('mu') / 1000), dP = e.t * n('L'), k = perm(d, n('phi'), n('eps')), Re = n('r') * v * n('phi') * d / (n('mu') / 1000), W = (1 - n('eps')) * (n('rs') - n('r')) * G * n('L'), p = fP(dP);
+        kpis([['ΔP', p[0], p[1]], ['ΔP', nf(dP / 101325, 1), 'atm'], ['Permeabilidade, k', sci(k), 'm²'], ['Re<sub>p</sub>', sig(Re, 2), ''], ['Peso aparente/área', fP(W)[0], fP(W)[1]]]);
+        line(n('Q'), dP / 1000, q => erg(q / 60000 / A, d, n('phi'), n('eps'), n('r'), n('mu') / 1000).t * n('L') / 1000, 'Vazão (L/min)', 'ΔP (kPa)');
+        $('#jTxt').innerHTML = eqs([`v<sub>s</sub> = Q/A = ${sig(v, 3)} m/s`, `Termo viscoso: ${fPs(e.a * n('L'))} &nbsp; Termo cinético: ${fPs(e.b * n('L'))}`, `ΔP = <b>${fPs(dP)}</b> &nbsp; (regime ${regime(Re)})`, `k = (ϕD<sub>p</sub>)²ε³/[150(1−ε)²] = <b>${sci(k)} m²</b>`, W < dP ? `Invertendo o escoamento, ΔP seria ${sig(dP / W, 3)} vezes o peso aparente do leito: ele seria fluidizado e arrastado. <b>Não inverter</b> sem uma tela superior.` : 'ΔP é menor que o peso aparente do leito, que ficaria parado mesmo com escoamento ascendente.']); $('#jTab').innerHTML = ''; } },
+    { n: 2, t: 'Desnível da troca iônica', s: 'Exercício 2: altura H que garante a vazão por gravidade', f: [F('Q', 'Vazão (m³/h)', 4), F('D', 'Diâmetro da coluna (cm)', 30), F('L', 'Altura do leito (m)', 1), F('k', 'Permeabilidade (10⁻⁶ cm²)', 4), F('c', 'Fator c', .4), F('ht', 'Perda na tubulação (m)', 7.52), F('r', 'Massa específica (kg/m³)', 995.7), F('mu', 'Viscosidade (cP)', .798)],
+      run() { const A = PI * (n('D') / 200) ** 2, k = n('k') * 1e-10, hb = q => grad(q / 3600 / A, k, n('c'), n('r'), n('mu') / 1000) * n('L') / (n('r') * G), H = hb(n('Q')) + n('ht'), v = n('Q') / 3600 / A;
+        kpis([['Desnível H', nf(H, 2), 'm'], ['Perda no leito', nf(hb(n('Q')), 2), 'm'], ['Velocidade, v<sub>s</sub>', sig(v * 100, 3), 'cm/s']]);
+        line(n('Q'), H, q => hb(q) + n('ht') * (q / n('Q')) ** 2, 'Vazão (m³/h)', 'Desnível necessário, H (m)', 'Na curva, a perda na tubulação varia com o quadrado da vazão (hipótese de escoamento turbulento).');
+        $('#jTxt').innerHTML = eqs([`v<sub>s</sub> = ${sig(v, 3)} m/s`, `ΔP = L(μv/k + cρv²/√k) = ${fPs(hb(n('Q')) * n('r') * G)}`, `Perda no leito = ΔP/ρg = ${nf(hb(n('Q')), 2)} m`, `H = ${nf(hb(n('Q')), 2)} + ${nf(n('ht'), 2)} = <b>${nf(H, 2)} m</b>`]); $('#jTab').innerHTML = ''; } },
+    { n: 3, t: 'Percolação pressurizada', s: 'Exercício 3: tempo para percolar o óleo através do carvão', f: [F('V', 'Volume de óleo (L)', 100), F('P', 'Pressão manométrica (atm)', 7), F('D', 'Diâmetro do leito (cm)', 30), F('L', 'Altura do leito (cm)', 50), F('eps', 'Porosidade', .42), F('phi', 'Esfericidade', .6), F('mu', 'Viscosidade (cP)', 35), F('r', 'Densidade (kg/m³)', 850), F('a', '% em −35+48', 15), F('b', '% em −48+65', 65), F('c', '% em −65+100', 20)],
+      run() { const ds = sauter([[.3625, n('a')], [.256, n('b')], [.181, n('c')]]) / 1000, k = perm(ds, n('phi'), n('eps')), c = cErgun(n('eps')), A = PI * (n('D') / 200) ** 2, vf = P => vel(P * 101325 / (n('L') / 100), k, c, n('r'), n('mu') / 1000), tm = P => n('V') / 1000 / (vf(P) * A) / 60;
+        kpis([['Tempo de percolação', nf(tm(n('P')), 1), 'min'], ['D<sub>Sauter</sub>', nf(ds * 1000, 3), 'mm'], ['Permeabilidade, k', sci(k), 'm²'], ['v<sub>s</sub>', sci(vf(n('P'))), 'm/s']]);
+        const s = series(tm, 1, Math.max(14, n('P') * 1.5)); chart('#chJ', { x: [0, Math.max(14, n('P') * 1.5)], y: [0, nice(tm(1) * 1.05)], xt: 'Pressão do ar (atm manométricas)', yt: 'Tempo (min)', s: [{ p: s, c: 'var(--s1)', w: 2.8 }, { p: [[n('P'), tm(n('P'))]], c: 'var(--hot)', w: 0, dots: 7.5 }], tip: u => `${sig(u, 3)} atm: <b>${sig(tm(u), 3)} min</b>` }); $('#jNote').textContent = 'Foi desprezado o peso da coluna de óleo acima do leito.';
+        $('#jTxt').innerHTML = eqs([`D<sub>Sauter</sub> = 1/Σ(x<sub>i</sub>/D<sub>i</sub>) = ${nf(ds * 1000, 3)} mm`, `k = ${sci(k)} m² &nbsp; c = 0,143/ε<sup>3/2</sup> = ${nf(c, 3)}`, `ΔP/L = μv/k + cρv²/√k → v<sub>s</sub> = ${sci(vf(n('P')))} m/s`, `t = V/(v<sub>s</sub>A) = <b>${nf(tm(n('P')), 1)} min</b>`]); $('#jTab').innerHTML = ''; } },
+    { n: 4, t: 'k e c pela granulometria', s: 'Exercício 4: estimativa a partir da distribuição de tamanhos', f: [F('eps', 'Porosidade', .42), F('phi', 'Esfericidade', .78), F('a', 'Massa em −35+48 (g)', 47.6), F('b', 'Massa em −48+65 (g)', 52.8), F('c', 'Massa em −65+100 (g)', 45.2)],
+      run() { const rows = [['−35+48', .359, n('a')], ['−48+65', .254, n('b')], ['−65+100', .180, n('c')]], ds = sauter(rows.map(r => [r[1], r[2]])) / 1000, k = perm(ds, n('phi'), n('eps')), ce = cErgun(n('eps')), cm = cMass(k, n('eps')), tot = rows.reduce((s, r) => s + r[2], 0);
+        kpis([['D<sub>Sauter</sub>', nf(ds * 1000, 3), 'mm'], ['Permeabilidade, k', sci(k), 'm²'], ['c (Ergun)', nf(ce, 2), ''], ['c (Massarani)', nf(cm, 2), '']]);
+        const s = series(e => perm(ds, n('phi'), e), .30, .60); chart('#chJ', { x: [.30, .60], y: [10 ** Math.floor(Math.log10(s[0][1])), 10 ** Math.ceil(Math.log10(s[s.length - 1][1]))], ylog: 1, xt: 'Porosidade, ε', yt: 'Permeabilidade, k (m²)', s: [{ p: s, c: 'var(--s1)', w: 2.8 }, { p: [[n('eps'), k]], c: 'var(--hot)', w: 0, dots: 7.5 }] }); $('#jNote').textContent = 'A permeabilidade é muito sensível à porosidade.';
+        $('#jTxt').innerHTML = eqs([`D<sub>Sauter</sub> = ${nf(ds * 1000, 3)} mm`, `k = <b>${sci(k)} m²</b>`, `c = Ω/ε<sup>3/2</sup>: Ergun <b>${nf(ce, 2)}</b>, Massarani <b>${nf(cm, 2)}</b>`]);
+        $('#jTab').innerHTML = '<tr><th>Faixa</th><th>D médio (mm)</th><th>Massa (g)</th><th>Fração x</th><th>x/D (mm⁻¹)</th></tr>' + rows.map(r => `<tr><td>${r[0]}</td><td>${nf(r[1], 3)}</td><td>${nf(r[2], 1)}</td><td>${nf(r[2] / tot, 3)}</td><td>${nf(r[2] / tot / r[1], 3)}</td></tr>`).join(''); } },
+    { n: 5, t: 'Filtro de areia e brita', s: 'Exercício 5: capacidade de um filtro com duas camadas em série', f: [F('hw', 'Lâmina de água (cm)', 60), F('L1', 'Camada de areia (cm)', 60), F('L2', 'Camada de brita (cm)', 30), F('e1', 'Porosidade da areia', .37), F('e2', 'Porosidade da brita', .43), F('d2', 'Diâmetro da brita (cm)', 1.3), F('phi', 'Esfericidade', .7), F('a', '% em −14+20', 20), F('b', '% em −20+28', 60), F('c', '% em −28+35', 20)],
+      run() { const r = 998.2, mu = 1.002e-3, ds = sauter([[1.015, n('a')], [.725, n('b')], [.5125, n('c')]]) / 1000, k1 = perm(ds, n('phi'), n('e1')), k2 = perm(n('d2') / 100, n('phi'), n('e2')), c1 = cMass(k1, n('e1')), c2 = cMass(k2, n('e2')), L1 = n('L1') / 100, L2 = n('L2') / 100;
+        const d1 = x => grad(x, k1, c1, r, mu) * L1, d2 = x => grad(x, k2, c2, r, mu) * L2, cap = hw => { const P = r * G * (hw / 100 + L1 + L2); let a = 0, b = 1; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (d1(m) + d2(m) > P) b = m; else a = m; } return a; }, v = cap(n('hw'));
+        kpis([['Capacidade', nf(v * 3600, 1), 'm³/m²·h'], ['Carga total', nf(n('hw') / 100 + L1 + L2, 2), 'm'], ['k da areia', sci(k1), 'm²'], ['k da brita', sci(k2), 'm²']]);
+        line(Math.max(1, n('hw')), v * 3600, hw => cap(hw) * 3600, 'Lâmina de água acima da areia (cm)', 'Capacidade (m³/m²·h)', 'Quase toda a resistência está na areia. A brita serve de suporte.');
+        $('#jTxt').innerHTML = eqs([`Areia: D<sub>Sauter</sub> = ${nf(ds * 1000, 3)} mm`, `ρg·H = ΔP<sub>areia</sub> + ΔP<sub>brita</sub>, com a mesma v<sub>s</sub> nas duas`, `v<sub>s</sub> = ${sci(v)} m/s → <b>${nf(v * 3600, 1)} m³/m²·h</b>`]);
+        $('#jTab').innerHTML = '<tr><th>Camada</th><th>k (m²)</th><th>c</th><th>ΔP (Pa)</th></tr>' + [['Areia', k1, c1, d1(v)], ['Brita', k2, c2, d2(v)]].map(q => `<tr><td>${q[0]}</td><td>${sci(q[1])}</td><td>${nf(q[2], 2)}</td><td>${nf(q[3], 0)}</td></tr>`).join(''); } },
+    { n: 6, t: 'Bomba da unidade de água', s: 'Exercício 6: três colunas em série mais a tubulação', f: [F('Q', 'Vazão (m³/h)', 6), F('D', 'Diâmetro do tubo (mm)', 40.9), F('L', 'Comprimento do tubo (m)', 35), F('J', 'Joelhos de 90°', 12), F('Kv', 'K da válvula globo', 10), F('eta', 'Rendimento (%)', 50)],
+      run() { const r = 997, mu = .890e-3;
+        const col = [['A', .50, .50, sauter([[.3625, 30], [.256, 40], [.181, 30]]) / 1000, .60, .42], ['B', .90, .55, .45e-3, .85, .37], ['C', .90, .55, .70e-3, .85, .38]].map(([nm, L, D, d, phi, eps]) => { const k = perm(d, phi, eps), c = cMass(k, eps), h = q => grad(q / 3600 / (PI * D * D / 4), k, c, r, mu) * L / (r * G); return { nm, k, c, h, d }; });
+        const tube = q => { const D = n('D') / 1000, V = q / 3600 / (PI * D * D / 4), Re = r * V * D / mu, f = colebrook(Re, .046e-3 / D), K = n('Kv') + .9 * n('J'); return { V, Re, f, K, h: (f * n('L') / D + K) * V * V / (2 * G) }; };
+        const H = q => col.reduce((s, c) => s + c.h(q), 0) + tube(q).h, Q = n('Q'), Ph = r * G * Q / 3600 * H(Q), tb = tube(Q);
+        kpis([['Altura manométrica', nf(H(Q), 1), 'm'], ['Vazão', nf(Q, 1), 'm³/h'], ['Potência hidráulica', nf(Ph, 0), 'W'], ['Potência consumida', nf(Ph / (n('eta') / 100) / 1000, 2), 'kW']]);
+        const qm = Q * 1.6, fs = [q => col[0].h(q), q => col[0].h(q) + col[1].h(q), q => col[0].h(q) + col[1].h(q) + col[2].h(q), H], cs = ['var(--s1)', 'var(--s3)', 'var(--s2)', 'var(--hot)'];
+        chart('#chJ', { x: [0, qm], y: [0, nice(H(qm))], xt: 'Vazão (m³/h)', yt: 'Perda de carga acumulada (m)', s: [...fs.map((fn, i) => ({ p: series(q => fn(Math.max(q, 1e-6)), 0, qm), c: cs[i], w: i === 3 ? 3 : 1.8 })), { p: [[Q, H(Q)]], c: 'var(--hot)', w: 0, dots: 7.5 }], tip: q => `${sig(q, 3)} m³/h: <b>${nf(H(q), 1)} m</b>` });
+        $('#jNote').innerHTML = 'Curvas empilhadas, de baixo para cima: coluna A, mais B, mais C e, na de cima, o total com a tubulação (curva do sistema).';
+        $('#jTxt').innerHTML = eqs([`Tubo: V = ${nf(tb.V, 2)} m/s, Re = ${sci(tb.Re)}, f = ${nf(tb.f, 4)}, ΣK = ${nf(tb.K, 1)}`, `H = Σ perdas nas colunas + (fL/D + ΣK)V²/2g = <b>${nf(H(Q), 1)} m</b>`, `P = ρgQH/η = <b>${nf(Ph / (n('eta') / 100), 0)} W</b>`]);
+        $('#jTab').innerHTML = '<tr><th>Trecho</th><th>D<sub>p</sub> (mm)</th><th>k (m²)</th><th>c</th><th>Perda (m)</th></tr>' + col.map(c => `<tr><td>Coluna ${c.nm}</td><td>${nf(c.d * 1000, 3)}</td><td>${sci(c.k)}</td><td>${nf(c.c, 2)}</td><td>${nf(c.h(Q), 2)}</td></tr>`).join('') + `<tr><td>Tubulação</td><td>–</td><td>–</td><td>–</td><td>${nf(tb.h, 2)}</td></tr>`; } }];
+  const reset = i => { val[i] = {}; for (const f of EX[i - 1].f) val[i][f.id] = f.v; };
+  me.upd = () => { const e = EX[ex - 1]; head('Projeto', e.s); try { e.run(); } catch (err) { $('#jTxt').textContent = 'Confira os dados: todos os valores precisam ser maiores que zero.'; } };
+  const form = () => { $('#jIn').innerHTML = EX[ex - 1].f.map(f => `<div class="c"><label for="j_${f.id}"><span>${f.t}</span></label><input type="number" step="any" min="0" id="j_${f.id}" value="${val[ex][f.id]}"></div>`).join(''); for (const f of EX[ex - 1].f) $('#j_' + f.id).addEventListener('input', ev => { val[ex][f.id] = parseFloat(ev.target.value); me.upd(); }); };
+  me.setEx = k => { ex = +k; seg.set('#jEx', ex); $('#jH').textContent = EX[ex - 1].t; form(); me.upd(); if (TAB === 'projeto') setHash('#exercicio' + ex); };
+  me.init = () => { for (const e of EX) reset(e.n); $('#jEx').innerHTML = EX.map(e => `<button data-v="${e.n}">Exercício ${e.n}</button>`).join(''); seg('#jEx', me.setEx); $('#jRst').onclick = () => { reset(ex); form(); me.upd(); }; me.setEx(1); };
+  me.show = () => { setHash('#exercicio' + ex); me.upd(); }; me.tick = () => { }; me.resize = () => me.upd();
+  return me; })();
+// ===================================================================== início
+for (const b of $$('.tabs button')) b.addEventListener('click', () => go(b.dataset.tab));
+const route = () => { const h = (location.hash || '').slice(1); if (h === 'exercicio7') { go('permeametro'); $('#bAula').click(); } else if (/^exercicio[1-6]$/.test(h)) { go('projeto'); Tabs.projeto.setEx(+h.slice(-1)); } else go(Tabs[h] ? h : 'leito'); };
+window.addEventListener('hashchange', route); let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const t = Tabs[TAB]; if (t.resize) t.resize(); else t.show(); }, 150); });
+route(); let tp = 0; const SIM = { auto: true, tick: dt => Tabs[TAB].tick(dt), go }; window.SIM = SIM;
+requestAnimationFrame(function loop(n) { requestAnimationFrame(loop); const dt = Math.min(.05, (n - tp) / 1000 || 0); tp = n; if (SIM.auto && !document.hidden) Tabs[TAB].tick(dt); });
+</script>
+</body>
+</html>
